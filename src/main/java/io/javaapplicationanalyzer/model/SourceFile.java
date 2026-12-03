@@ -50,12 +50,13 @@ public final class SourceFile {
      */
     public InputStream open() throws IOException {
         if(Thread.currentThread().isInterrupted())throw new java.util.concurrent.CancellationException();
-        BasicFileAttributes before = verify();
+        Path real = checkedRealPath(path);
+        BasicFileAttributes before = regularAttributes(real);
         if (scanned != null && !same(scanned, before)) throw new IOException("source changed since scan");
-        SeekableByteChannel channel = openAnchored(before);
+        SeekableByteChannel channel = openAnchored(real, before);
         try {
             // 채널을 연 사이 파일이나 상위 경로가 변경되었는지 재검사한다.
-            BasicFileAttributes after = verify();
+            BasicFileAttributes after = verify(real);
             if (!same(before, after)) throw new IOException("source changed");
             return new FilterInputStream(Channels.newInputStream(channel)) {
                 private boolean closed;
@@ -67,7 +68,7 @@ public final class SourceFile {
                     if (closed) return;
                     closed = true;
                     super.close();
-                    if (!same(before, verify())) throw new IOException("source changed during read");
+                    if (!same(before, verify(real))) throw new IOException("source changed during read");
                 }
             };
         } catch (IOException | RuntimeException failure) {
@@ -78,18 +79,18 @@ public final class SourceFile {
 
     /** 지원 파일시스템에서는 열린 디렉터리 핸들을 따라가며 상위 경로 교체 경쟁을 줄인다.
      * SecureDirectoryStream이 없는 OS에서는 기존 경로 전후 검사를 유지한다. */
-    private SeekableByteChannel openAnchored(BasicFileAttributes expected)throws IOException{
-        try(DirectoryStream<Path> first=Files.newDirectoryStream(path.getRoot())){
-            if(!(first instanceof SecureDirectoryStream))return Files.newByteChannel(path,StandardOpenOption.READ,LinkOption.NOFOLLOW_LINKS);
+    private static SeekableByteChannel openAnchored(Path real,BasicFileAttributes expected)throws IOException{
+        try(DirectoryStream<Path> first=Files.newDirectoryStream(real.getRoot())){
+            if(!(first instanceof SecureDirectoryStream))return Files.newByteChannel(real,StandardOpenOption.READ,LinkOption.NOFOLLOW_LINKS);
             SecureDirectoryStream<Path> current=(SecureDirectoryStream<Path>)first;
             List<SecureDirectoryStream<Path>> opened=new ArrayList<>();
             SeekableByteChannel channel=null;
             try{
-                for(int i=0;i<path.getNameCount()-1;i++){
-                    current=current.newDirectoryStream(path.getName(i),LinkOption.NOFOLLOW_LINKS);
+                for(int i=0;i<real.getNameCount()-1;i++){
+                    current=current.newDirectoryStream(real.getName(i),LinkOption.NOFOLLOW_LINKS);
                     opened.add(current);
                 }
-                Path name=path.getFileName();
+                Path name=real.getFileName();
                 BasicFileAttributeView view=current.getFileAttributeView(name,BasicFileAttributeView.class,LinkOption.NOFOLLOW_LINKS);
                 BasicFileAttributes found=view.readAttributes();
                 if(!found.isRegularFile()||!same(expected,found))throw new IOException("source changed before anchored open");
@@ -111,15 +112,32 @@ public final class SourceFile {
         return Objects.equals(a.fileKey(), b.fileKey()) && a.size() == b.size() && a.lastModifiedTime().equals(b.lastModifiedTime());
     }
 
-    /** 루트부터 상위 경로의 링크와 일반 파일 여부를 검증한다. */
-    private BasicFileAttributes verify() throws IOException {
+    /**
+     * 읽을 경로의 실제 이름을 확인한다. Windows 단축 이름은 정상적으로 정규화하고
+     * 심볼릭 링크나 정션에 의한 대상 변경은 거부한다.
+     * @throws IOException 경로를 확인할 수 없거나 링크를 경유하는 경우
+     */
+    public static Path checkedRealPath(Path requested) throws IOException {
+        Path path = requested.toAbsolutePath().normalize();
         Path cursor = path.getRoot();
         for (Path component : path) {
             cursor = cursor.resolve(component);
             if (Files.isSymbolicLink(cursor)) throw new IOException("source link");
         }
-        if (!path.toRealPath().equals(path)) throw new IOException("source path changed");
-        BasicFileAttributes attributes = Files.readAttributes(path, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
+        Path real = path.toRealPath();
+        if (!real.equals(path) && !real.equals(path.toRealPath(LinkOption.NOFOLLOW_LINKS))) {
+            throw new IOException("source path changed");
+        }
+        return real;
+    }
+
+    private BasicFileAttributes verify(Path expected) throws IOException {
+        if (!checkedRealPath(path).equals(expected)) throw new IOException("source path changed");
+        return regularAttributes(expected);
+    }
+
+    private static BasicFileAttributes regularAttributes(Path real) throws IOException {
+        BasicFileAttributes attributes = Files.readAttributes(real, BasicFileAttributes.class, LinkOption.NOFOLLOW_LINKS);
         if (!attributes.isRegularFile()) throw new IOException("source not regular");
         return attributes;
     }

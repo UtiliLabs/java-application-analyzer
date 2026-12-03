@@ -1,6 +1,7 @@
 package io.javaapplicationanalyzer.report;
 
 import io.javaapplicationanalyzer.config.JsonReader;
+import io.javaapplicationanalyzer.model.SourceFile;
 import java.io.*;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -32,13 +33,13 @@ public final class ReportIntegrity {
     /** 게시 직전에는 선언되지 않은 파일도 거부한다. 사용자 폴더의 일반 검증은 기재 파일만 대조한다. */
     static Result verifyForPublication(Path directory)throws IOException { return verify(directory,true); }
     private static Result verify(Path directory,boolean exact)throws IOException {
-        Path root=directory.toAbsolutePath().normalize();
+        Path root=SourceFile.checkedRealPath(directory);
         checkRoot(root);
         Path manifest=root.resolve("manifest.json");
         BasicFileAttributes before=attributes(manifest);
         if(before.size()>MAX_MANIFEST_BYTES)throw invalid();
         byte[] data;
-        try(InputStream in=new io.javaapplicationanalyzer.model.SourceFile(manifest,"manifest.json","REPORT",before.size(),before).open();ByteArrayOutputStream buffer=new ByteArrayOutputStream()){
+        try(InputStream in=new SourceFile(manifest,"manifest.json","REPORT",before.size(),before).open();ByteArrayOutputStream buffer=new ByteArrayOutputStream()){
             byte[] block=new byte[8192];int n;
             while((n=in.read(block))!=-1){if(buffer.size()+n>MAX_MANIFEST_BYTES)throw invalid();buffer.write(block,0,n);}
             data=buffer.toByteArray();
@@ -104,7 +105,7 @@ public final class ReportIntegrity {
     }
     /** 파일을 메모리에 전부 적재하지 않고 표준 JDK 해시로 검사한다. */
     private static String sha256(Path file,BasicFileAttributes start)throws IOException{
-        try{MessageDigest digest=MessageDigest.getInstance("SHA-256");try(InputStream in=new io.javaapplicationanalyzer.model.SourceFile(file,file.getFileName().toString(),"REPORT",start.size(),start).open()){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)digest.update(b,0,n);}
+        try{MessageDigest digest=MessageDigest.getInstance("SHA-256");try(InputStream in=new SourceFile(file,file.getFileName().toString(),"REPORT",start.size(),start).open()){byte[] b=new byte[8192];int n;while((n=in.read(b))!=-1)digest.update(b,0,n);}
             StringBuilder hex=new StringBuilder(64);for(byte b:digest.digest())hex.append(String.format(Locale.ROOT,"%02x",b&255));return hex.toString();
         }catch(NoSuchAlgorithmException e){throw new IllegalStateException(e);}
     }
