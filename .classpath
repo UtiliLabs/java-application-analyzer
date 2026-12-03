@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<classpath>
+  <classpathentry kind="src" path="src/main/java"/>
+  <classpathentry kind="src" path="src/main/resources"/>
+  <classpathentry kind="src" path="src/test/java" output="build/vscode/test-classes">
+    <attributes><attribute name="test" value="true"/></attributes>
+  </classpathentry>
+  <classpathentry kind="src" path="src/test/harness" output="build/vscode/test-classes">
+    <attributes><attribute name="test" value="true"/></attributes>
+  </classpathentry>
+  <classpathentry kind="src" path="src/test/runtime" output="build/vscode/test-classes">
+    <attributes><attribute name="test" value="true"/></attributes>
+  </classpathentry>
+  <classpathentry kind="con" path="org.eclipse.jdt.launching.JRE_CONTAINER"/>
+  <classpathentry kind="lib" path="lib/javaparser-core-3.27.1.jar"/>
+  <classpathentry kind="output" path="build/vscode/classes"/>
+</classpath>

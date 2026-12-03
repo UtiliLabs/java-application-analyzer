@@ -1,0 +1,120 @@
+시트	순서	표시명	통합키
+API 상세	1	행 구분	ROW_TYPE
+API 상세	2	API ID	API_ID
+API 상세	3	진입점 ID	ENTRY_ID
+API 상세	4	모듈·범위	MODULE
+API 상세	5	API 한글명	NAME_KO
+API 상세	6	HTTP Method	METHOD
+API 상세	7	API 경로	PATH
+API 상세	8	레코드 유형·Field ID	REQ_PARAMS/REQ_BODY/RESPONSE/SPEC_DIFF/ACCESS_DETAIL/TEST_CASES/STATUS_ERRORS/CALL_READY
+API 상세	9	업무 분류	CATEGORY
+API 상세	10	API 용도	PURPOSE
+API 상세	11	진입점·설명 출처	ENTRY_SOURCE
+API 상세	12	요청·응답 구분	REQ_PARAMS/REQ_BODY/RESPONSE
+API 상세	13	데이터 위치·Content-Type	REQ_PARAMS/REQ_BODY/RESPONSE
+API 상세	14	필드 경로·직렬화 이름	REQ_PARAMS/REQ_BODY/RESPONSE
+API 상세	15	데이터 한글명·타입	REQ_PARAMS/REQ_BODY/RESPONSE
+API 상세	16	필수 여부·기본값	REQ_PARAMS/REQ_BODY/RESPONSE
+API 상세	17	검증 조건	VALIDATION
+API 상세	18	보호정보 분류·사유	CLASS_REASON
+API 상세	19	보호 처리 형태	REQ_BODY/RESPONSE/REQ_PARAMS/TRANSFORMS
+API 상세	20	응답 코드·오류	STATUS_ERRORS
+API 상세	21	소스·Swagger 불일치	SPEC_DIFF
+API 상세	22	인증·인가 근거	ACCESS_DETAIL
+API 상세	23	호출 URL	CALL_URL
+API 상세	24	호출 Header	CALL_HEADERS
+API 상세	25	호출 Body	CALL_BODY
+API 상세	26	응답 구조 예시	RESPONSE_SAMPLE
+API 상세	27	cURL	CURL
+API 상세	28	Postman 요청 ID	POSTMAN_ID
+API 상세	29	호출 준비 상태	CALL_READY
+API 상세	30	테스트 케이스	TEST_CASES
+API 상세	31	근거 ID·파일·라인·코드	EVIDENCE
+API 상세	32	신뢰 상태·사유	CONFIDENCE
+API 상세	33	분석 제한·진단 ID	DIAGNOSTICS
+DB·SQL	1	행 구분	ROW_TYPE
+DB·SQL	2	API ID	API_ID
+DB·SQL	3	진입점 ID	ENTRY_ID
+DB·SQL	4	모듈·범위	MODULE
+DB·SQL	5	API 한글명	NAME_KO
+DB·SQL	6	HTTP Method	METHOD
+DB·SQL	7	API 경로	PATH
+DB·SQL	8	레코드 유형·SQL ID	SQL
+DB·SQL	9	DataSource·스키마·테이블 ID·테이블명	DB_TABLES
+DB·SQL	10	컬럼 ID·컬럼명	DB_READ/DB_WRITE
+DB·SQL	11	CRUD·컬럼 사용 역할	DB_TABLES/DB_READ/DB_WRITE
+DB·SQL	12	SQL 구문·동적 조건	SQL
+DB·SQL	13	Java 입출력 필드·매핑 방향	DB_MAPPING
+DB·SQL	14	보호정보 분류·사유	CLASS_REASON
+DB·SQL	15	보호 형태·조건	DB_WRITE/DB_READ/TRANSFORMS
+DB·SQL	16	SQL 위험·이슈 ID	ISSUES
+DB·SQL	17	근거 ID·파일·라인·코드	EVIDENCE
+DB·SQL	18	신뢰 상태·사유	CONFIDENCE
+DB·SQL	19	분석 제한·진단 ID	DIAGNOSTICS
+데이터·호출 흐름	1	행 구분	ROW_TYPE
+데이터·호출 흐름	2	API ID	API_ID
+데이터·호출 흐름	3	진입점 ID	ENTRY_ID
+데이터·호출 흐름	4	모듈·범위	MODULE
+데이터·호출 흐름	5	API 한글명	NAME_KO
+데이터·호출 흐름	6	HTTP Method	METHOD
+데이터·호출 흐름	7	API 경로	PATH
+데이터·호출 흐름	8	레코드 유형·Flow ID·Interface ID	CALL_PATH/DATA_FLOW/EXTERNAL/CONTEXT
+데이터·호출 흐름	9	단계·처리 유형	DATA_FLOW/CALL_PATH
+데이터·호출 흐름	10	원본 데이터·Field ID	DATA_FLOW
+데이터·호출 흐름	11	호출자·피호출자·Symbol ID	CALL_PATH
+데이터·호출 흐름	12	변환 방식·보호 처리	TRANSFORMS
+데이터·호출 흐름	13	목적지·대상 주소·방식·방향	EXTERNAL/OTHER_SINKS/DATA_FLOW
+데이터·호출 흐름	14	전송·저장·수신·응답 필드	EXT_OUT/EXT_IN/OTHER_SINKS/DB_WRITE/RESPONSE
+데이터·호출 흐름	15	보호정보 분류·사유	CLASS_REASON
+데이터·호출 흐름	16	분기·처리 조건·최종 상태	DATA_FLOW/TRANSFORMS
+데이터·호출 흐름	17	통신 보안	TRANSPORT
+데이터·호출 흐름	18	관련 설정·트랜잭션·배치·의존성	CONTEXT
+데이터·호출 흐름	19	근거 ID·파일·라인·코드	EVIDENCE
+데이터·호출 흐름	20	신뢰 상태·사유	CONFIDENCE
+데이터·호출 흐름	21	분석 제한·진단 ID	DIAGNOSTICS
+보안 진단	1	행 구분	ROW_TYPE
+보안 진단	2	API ID	API_ID
+보안 진단	3	진입점 ID	ENTRY_ID
+보안 진단	4	모듈·범위	MODULE
+보안 진단	5	API 한글명	NAME_KO
+보안 진단	6	HTTP Method	METHOD
+보안 진단	7	API 경로	PATH
+보안 진단	8	이슈 ID·규칙 ID·레코드 유형	ISSUES/RULE_RESULTS
+보안 진단	9	보안약점 명칭·분류	ISSUES
+보안 진단	10	판단 상태·위험도	ISSUES
+보안 진단	11	관련 데이터·호출 경로·연결 API	ISSUES/CALL_PATH/DATA_FLOW
+보안 진단	12	탐지 사유·조건	REASONS
+보안 진단	13	예상 영향·전제	IMPACTS
+보안 진단	14	권장 개선	FIXES
+보안 진단	15	대안·보완 통제·조건·한계	ALTERNATIVES
+보안 진단	16	개선 코드 예제	SAFE_EXAMPLES
+보안 진단	17	수동 확인·수정 검증·오탐 조건	CHECKS
+보안 진단	18	보안 기준·버전	STANDARDS
+보안 진단	19	규칙 적용 및 실행 결과	RULE_RESULTS
+보안 진단	20	정책·예외 상태	POLICY
+보안 진단	21	담당자	OWNER
+보안 진단	22	조치 상태	REVIEW_STATUS
+보안 진단	23	검토 의견	REVIEW_NOTE
+보안 진단	24	근거 ID·파일·라인·코드	EVIDENCE
+보안 진단	25	신뢰 상태·사유	CONFIDENCE
+보안 진단	26	분석 제한·진단 ID	DIAGNOSTICS
+분석 진단	1	행 구분	ROW_TYPE
+분석 진단	2	API ID	API_ID
+분석 진단	3	진입점 ID	ENTRY_ID
+분석 진단	4	모듈·범위	MODULE
+분석 진단	5	API 한글명	NAME_KO
+분석 진단	6	HTTP Method	METHOD
+분석 진단	7	API 경로	PATH
+분석 진단	8	레코드 유형·Diagnostic ID	DIAGNOSTICS
+분석 진단	9	분석 대상·분석기·규칙	DIAGNOSTICS/RULE_RESULTS
+분석 진단	10	성공·실패·제외·미지원 상태	DIAGNOSTICS/COVERAGE
+분석 진단	11	발견·성공·실패·제외·미지원 건수 및 분모	COVERAGE
+분석 진단	12	미해결 사항·원인·영향·사용자 조치	DIAGNOSTICS
+분석 진단	13	유효 설정·예외·정책·만료	POLICY
+분석 진단	14	분석기·규칙·스키마·설정 버전	VERSION
+분석 진단	15	프로젝트·기술 스택·환경 선언	CONTEXT
+분석 진단	16	규칙 카탈로그·적용 조건	RULE_RESULTS/STANDARDS
+분석 진단	17	점검 우선순위·사유	PRIORITY
+분석 진단	18	근거 ID·파일·라인·코드	EVIDENCE
+분석 진단	19	신뢰 상태·사유	CONFIDENCE
+분석 진단	20	분석 제한·진단 ID	DIAGNOSTICS

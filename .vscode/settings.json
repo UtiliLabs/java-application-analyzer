@@ -1,0 +1,23 @@
+{
+  "files.associations": {
+    "**/src/test/fixtures/**/*.java": "plaintext"
+  },
+  "java.import.maven.enabled": false,
+  "java.import.exclusions": [
+    "**/node_modules/**",
+    "**/.metadata/**",
+    "**/archetype-resources/**",
+    "**/META-INF/maven/**",
+    "**/src/test/fixtures",
+    "**/src/test/fixtures/**",
+    "**/build/**"
+  ],
+  "maven.excludedFolders": [
+    "**/.*",
+    "**/node_modules",
+    "**/target",
+    "**/bin",
+    "**/archetype-resources",
+    "**/src/test/fixtures"
+  ]
+}

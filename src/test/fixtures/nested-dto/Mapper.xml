@@ -1,0 +1,8 @@
+<mapper namespace="fixture.Mapper">
+  <insert id="save">INSERT INTO MEMBER (PHONE, SCORE) VALUES (#{data.contact.phone}, #{data.contact.score})</insert>
+  <insert id="saveAlias">INSERT INTO MEMBER (PHONE) VALUES (#{data.contact.phone_no})</insert>
+  <insert id="saveOther">INSERT INTO MEMBER (PHONE) VALUES (#{data.phoneNo})</insert>
+  <insert id="saveLocal">INSERT INTO MEMBER (PHONE) VALUES (#{data.phone})</insert>
+  <select id="qaCte">WITH C AS (SELECT ID AS MEMBER_ID, SCORE FROM CREDIT) SELECT c.MEMBER_ID FROM C c WHERE c.SCORE BETWEEN #{lo} AND #{hi} ORDER BY c.MEMBER_ID</select>
+  <update id="qaMerge">MERGE INTO MEMBER t USING STAGE s ON (t.ID = s.ID) WHEN MATCHED THEN UPDATE SET t.PHONE = #{phone} WHEN NOT MATCHED THEN INSERT (ID, PHONE) VALUES (s.ID, #{phone})</update>
+</mapper>

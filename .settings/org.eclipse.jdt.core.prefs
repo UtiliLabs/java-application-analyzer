@@ -1,0 +1,5 @@
+eclipse.preferences.version=1
+# Java 8 문법을 검사하며 플랫폼과 바이트코드 설정은 선택한 IDE JDK를 따른다.
+# 제품 배포의 Java 8 API 및 바이트코드 검증은 빌드 하네스의 --release 8이 담당한다.
+org.eclipse.jdt.core.compiler.source=1.8
+org.eclipse.jdt.core.compiler.release=disabled

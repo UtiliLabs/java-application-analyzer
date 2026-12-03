@@ -1,0 +1,26 @@
+name: Java-only build and runtime CI
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  runtime-matrix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        java: ['8', '11', '17', '21']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Java-only build and regression
+        run: java src/test/harness/ProjectBuild.java
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+      - name: Runtime JAR smoke test
+        run: java -cp build/bootstrap/harness RuntimeSmoke

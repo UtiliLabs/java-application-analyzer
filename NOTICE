@@ -1,0 +1,11 @@
+Java Application Analyzer (JAA)
+UtiliLabs
+Licensed under the Apache License, Version 2.0.
+Build uses JDK 21 or newer; runtime uses the embedded JavaParser.
+Includes JavaParser Core 3.27.1, under the Apache License 2.0 option.
+JavaParser contributors: https://javaparser.org/
+Build input: com.github.javaparser:javaparser-core:3.27.1.
+
+Contains a modified restricted YAML parser from Java Privacy Kit (JPK).
+Copyright 2026 UtiliLabs. Apache License 2.0.
+https://github.com/UtiliLabs/java-privacy-kit

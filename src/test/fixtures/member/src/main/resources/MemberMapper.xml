@@ -1,0 +1,8 @@
+<mapper namespace="example.MemberMapper">
+  <select id="find" resultType="example.Member">
+    SELECT NAME, PHONE FROM TB_MEMBER WHERE ID = #{id}
+  </select>
+  <insert id="save">
+    INSERT INTO TB_MEMBER (NAME, PHONE) VALUES (#{name}, #{phone})
+  </insert>
+</mapper>

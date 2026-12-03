@@ -1,0 +1,505 @@
+ko	en
+식별	Identification
+판단	Assessment
+명세	Specification
+테스트	Test samples
+흐름	Data flow
+보안	Security
+품질	Analysis coverage
+관리	Review notes
+요청 샘플 생성	Request sample generated
+일부 요청 정보 추가 확인 필요	Additional request information required
+요청 샘플 생성 불가	Request sample unavailable
+명세 전용 API	Specification-only API
+API ID	API ID
+API 한글명	API Korean name
+HTTP Method	HTTP Method
+API 경로	API path
+행 구분	Row type
+진입점 ID	Entry ID
+모듈·범위	Module / scope
+업무 분류	Business category
+API 용도	API purpose
+진입점·설명 출처	Entry / description source
+점검 우선순위	Review priority
+요청 개인정보	Request personal data
+응답 개인정보	Response personal data
+요청 개인신용정보	Request credit data
+응답 개인신용정보	Response credit data
+요청 민감정보	Request sensitive data
+응답 민감정보	Response sensitive data
+요청 고유식별정보	Request unique identifiers
+응답 고유식별정보	Response unique identifiers
+요청 인증정보	Request authentication data
+응답 인증정보	Response authentication data
+인증 적용 여부	Authentication applied
+인가 적용 여부	Authorization applied
+DB 접근 여부	DB access
+외부 연계 여부	External integration
+보호정보 외부 전송 여부	Protected data transfer
+보호정보 평문 응답 여부	Clear protected response
+보호정보 평문 저장 여부	Clear protected storage
+보호정보 평문 전송 여부	Clear protected transfer
+보호정보 로그 출력 여부	Protected data logging
+시큐어 코딩 결함 여부	Confirmed security finding
+시큐어 코딩 의심 여부	Suspected security finding
+수동 점검 필요	Manual review needed
+확인 결함 건수	Confirmed finding count
+의심사항 건수	Suspected finding count
+최고 위험도	Highest severity
+위험도별 건수	Severity counts
+요청 파라미터	Request parameters
+요청 Body	Request body
+입력 검증	Input validation
+응답 데이터	Response data
+응답 코드·오류	Response codes / errors
+Swagger·소스 차이	Swagger / source differences
+보호정보 분류·사유	Protected data classification / reason
+호출 URL	Request URL
+호출 Header 샘플	Sample headers
+호출 Body 샘플	Sample body
+응답 구조 예시	Sample response structure
+cURL 호출 명령	cURL command
+Postman 요청 ID	Postman request ID
+호출 준비 상태	Request readiness
+기본 테스트 케이스	Basic test cases
+인증·인가 근거	Authentication / authorization evidence
+내부 업무 처리 경로	Internal call path
+DB 테이블·CRUD	DB tables / CRUD
+DB 조회 데이터	DB reads
+DB 저장·수정·삭제 데이터	DB writes / updates / deletes
+관련 SQL	Related SQL
+DB 입출력 매핑	DB input / output mapping
+외부 연계 대상	External integration targets
+외부 전송 데이터	Outbound data
+외부 수신 데이터	Inbound data
+통신 보안	Transport security
+로그·파일·캐시·메시지	Logging / files / cache / messaging
+데이터 보호 처리	Data protection processing
+데이터 이동 경로	Data flow
+트랜잭션·설정·배치·의존성	Transactions / config / batch / dependencies
+보안약점·의심사항 목록	Security findings / candidates
+상세 탐지 사유	Detection reasons
+예상 영향	Potential impacts
+권장 개선 방안	Recommended remediation
+대안·보완 통제	Alternatives / compensating controls
+개선 코드 예제	Safe remediation examples
+추가 확인·검증 방법	Additional checks / verification
+보안 기준·버전	Security standards / versions
+점검 규칙별 결과	Rule evaluation results
+소스 근거	Source evidence
+분석 신뢰 상태	Analysis confidence
+분석 제한·진단	Analysis limitations / diagnostics
+분석 범위·커버리지	Analysis scope / coverage
+적용 정책·예외	Policy / exceptions
+분석 기준·버전	Analyzer / version
+담당자	Owner
+조치 상태	Review status
+검토 의견	Review notes
+연속행 번호	Continuation number
+레코드 유형·Field ID	Record type / Field ID
+요청·응답 구분	Request / response
+데이터 위치·Content-Type	Data location / Content-Type
+필드 경로·직렬화 이름	Field path / wire name
+데이터 한글명·타입	Data Korean name / type
+필수 여부·기본값	Required / default value
+검증 조건	Validation constraints
+보호 처리 형태	Protection form
+소스·Swagger 불일치	Source / Swagger mismatch
+호출 Header	Request header
+호출 Body	Request body
+cURL	cURL
+테스트 케이스	Test cases
+근거 ID·파일·라인·코드	Evidence ID / file / line / code
+신뢰 상태·사유	Confidence / reason
+분석 제한·진단 ID	Limitations / Diagnostic ID
+레코드 유형·SQL ID	Record type / SQL ID
+DataSource·스키마·테이블 ID·테이블명	Data source / schema / table ID / table
+컬럼 ID·컬럼명	Column ID / column
+CRUD·컬럼 사용 역할	CRUD / column role
+SQL 구문·동적 조건	SQL / dynamic condition
+Java 입출력 필드·매핑 방향	Java input-output field / mapping direction
+보호 형태·조건	Protection form / condition
+SQL 위험·이슈 ID	SQL risk / Issue ID
+레코드 유형·Flow ID·Interface ID	Record type / Flow ID / Interface ID
+단계·처리 유형	Step / processing type
+원본 데이터·Field ID	Original data / Field ID
+호출자·피호출자·Symbol ID	Caller / callee / Symbol ID
+변환 방식·보호 처리	Transformation / protection
+목적지·대상 주소·방식·방향	Destination / address / method / direction
+전송·저장·수신·응답 필드	Sent / stored / received / returned fields
+분기·처리 조건·최종 상태	Branch / processing condition / final state
+관련 설정·트랜잭션·배치·의존성	Config / transaction / batch / dependency
+이슈 ID·규칙 ID·레코드 유형	Issue ID / Rule ID / record type
+보안약점 명칭·분류	Security weakness / category
+판단 상태·위험도	Finding status / severity
+관련 데이터·호출 경로·연결 API	Related data / call path / linked APIs
+탐지 사유·조건	Detection reason / condition
+예상 영향·전제	Potential impact / assumptions
+권장 개선	Recommended remediation
+대안·보완 통제·조건·한계	Alternative / compensating control / limits
+수동 확인·수정 검증·오탐 조건	Manual review / fix verification / false-positive conditions
+규칙 적용 및 실행 결과	Rule applicability / execution result
+정책·예외 상태	Policy / exception status
+레코드 유형·Diagnostic ID	Record type / Diagnostic ID
+분석 대상·분석기·규칙	Analysis target / analyzer / rule
+성공·실패·제외·미지원 상태	Success / failure / exclusion / unsupported status
+발견·성공·실패·제외·미지원 건수 및 분모	Discovered / successful / failed / excluded / unsupported counts and denominator
+미해결 사항·원인·영향·사용자 조치	Unresolved issues / causes / impacts / user actions
+유효 설정·예외·정책·만료	Effective configuration / exceptions / policy / expiry
+분석기·규칙·스키마·설정 버전	Analyzer / rule / schema / config version
+프로젝트·기술 스택·환경 선언	Project / technology / environment declaration
+규칙 카탈로그·적용 조건	Rule catalog / applicability
+점검 우선순위·사유	Review priority / reason
+API 통합 현황	API Overview
+API 상세	API Details
+DB·SQL	DB and SQL
+데이터·호출 흐름	Data and Call Flow
+보안 진단	Security Findings
+분석 진단	Analysis Diagnostics
+JAA | API 통합 분석	JAA | API Analysis
+부분 분석 · 미확인 항목의 진단과 근거를 확인하세요.	Partial analysis. Review diagnostics and evidence for unresolved items.
+설정된 분석 범위의 처리 완료 · 정적 근거의 제한은 별도 확인하세요.	Configured analysis scope processed. Review the limitations of static evidence.
+해당 없음	Not applicable
+미확인	Unknown
+미검토	Not reviewed
+미설정	Not configured
+요청	Request
+응답	Response
+필드 선언	Field declaration
+보안 이슈	Security finding
+API 기본·호출 정보	API metadata and request
+식별 정보	Identity
+보호 상태 미확인	Protection status unknown
+선언 근거 / 실제 직렬화·검증 미확인	Declaration evidence; actual serialization and validation unverified
+PARTIAL — 선언 기준, 런타임 조건 미확인	PARTIAL — Declaration based; runtime conditions unverified
+PARTIAL — 명시 RouterFunction 경로; 실제 라우팅 조건 미확인	PARTIAL — Declared RouterFunction path; runtime routing conditions unverified
+CONFIRMED — 정적 결함 조건 충족; 실제 적용 여부 미확인	CONFIRMED — Static finding criteria met; actual deployment unverified
+INFERRED — 위험 패턴 후보; 실제 취약 경로 미확인	INFERRED — Risk pattern candidate; actual vulnerable path unverified
+인증·인가/직렬화/동적 호출/데이터 보호 미확인	Authentication, authorization, serialization, dynamic calls and data protection unverified
+소스 선언 및 미지원 패턴을 수동 확인하세요.	Manually review source declarations and unsupported patterns.
+위험도 실패 정책 미설정	No severity failure threshold configured
+활성 확인 결함으로 정책 기준 위반	Active confirmed findings violate policy
+활성 확인 결함으로 정책 기준 위반 — 부분 분석 종료 3 우선	Active confirmed findings violate policy; partial analysis exit 3 takes precedence
+정책 기준 위반 확인되지 않음	No policy violation established
+정책 기준 위반 확인되지 않음 — 부분 분석으로 정책 통과 판정 금지	No policy violation established; partial analysis cannot establish a policy pass
+비활성 정책	Disabled by policy
+범위별 규칙 실행 완전성 미확인	Rule execution coverage for this scope is unverified
+해당 없음 — 활성 이슈 없음	Not applicable — no active findings
+실제 응답 상태·직렬화 미확인	Actual response status and serialization unverified
+명시 JSON 반환 선언의 구조 후보; 실제 상태·직렬화 미확인	Candidate schema from declared JSON return; actual status and serialization unverified
+소스 상태 선언 후보; 실제 응답 및 해당 본문 미확인	Candidate source-declared status; actual response and body unverified
+JAA 소스 선언 분석	JAA Source Declaration Analysis
+부분 분석: 실제 요청·응답 및 보안 설정 미확인. 운영 호출용 명세가 아님.	Partial analysis: actual requests, responses and security settings unverified. Not a production invocation specification.
+합성 요청. 테스트 주소·인증·업무 데이터 및 호출 부작용을 확인하세요.	Synthetic request. Check test endpoint, authentication, business data and side effects.
+합성 파일을 선택하고 테스트 조건을 확인하세요.	Select the synthetic file and verify test conditions.
+JAA API 테스트 샘플	JAA API Test Samples
+실제 호출 검증을 수행하지 않은 합성 요청입니다. 운영 서버에 사용하지 마세요.	Synthetic requests have not been executed. Do not use against production servers.
+JAA 테스트 환경	JAA Test Environment
+API 선언 수: 	API declarations: 
+발견 파일 	Discovered files 
+ / Java 구문 성공 	 / Java parsed 
+ / Java 구문 실패 	 / Java parse failed 
+ / 제외 	 / excluded 
+문자셋 후보 / 	Encoding candidate / 
+UTF-8 유효 (우선 후보)	Valid UTF-8 (preferred candidate)
+EUC-KR/MS949 동일 해석 후보	EUC-KR/MS949 equivalent decoding candidates
+EUC-KR 유효 후보	Valid EUC-KR candidate
+MS949 유효 후보	Valid MS949 candidate
+반복 상태 고정점 탐색 상한	Loop fixed-point exploration limit
+반복 종료 경로 미해결	Loop exit path unresolved
+동적 반복의 원천·종료 조건 추상화	Dynamic loop source and exit condition approximated
+복합 객체 변경 가능성으로 후속 원천 미확인	Subsequent sources unknown due to possible object mutation
+미지원 제어 또는 변경으로 데이터 흐름 중단	Data flow stopped at unsupported control or mutation
+메서드/생성자 본문 	Method/constructor bodies 
+개 발견; 전체 CFG 및 경로별 규칙 적용 완전성 미확인	 found; full CFG and per-path rule coverage unverified
+모듈 디렉터리 후보 / 빌드 및 런타임 구성 미확인	Module directory candidate; build and runtime configuration unverified
+MD5/SHA-1 명시 사용 후보	Explicit MD5/SHA-1 use candidate
+보안 용도에서 충돌 저항성 부족	Insufficient collision resistance for security use
+목적에 적합한 안전한 해시 사용	Use a secure hash appropriate to the purpose
+비보안 체크섬이면 보안 처리와 분리	Separate non-security checksums from security processing
+MessageDigest.getInstance("SHA-256")	MessageDigest.getInstance("SHA-256")
+사용 목적 확인. 비밀번호는 별도 비밀번호 해시 알고리즘 필요	Verify the purpose; passwords require a dedicated password hashing algorithm
+DES/3DES/RC4/ECB 또는 모드 미지정 AES 암호 변환 선언 후보 (provider 기본값 미확인)	DES/3DES/RC4/ECB or AES without an explicit mode; provider defaults unverified
+기밀성 저하 가능	Possible loss of confidentiality
+검증된 인증 암호 및 키 관리 사용	Use verified authenticated encryption and key management
+기존 암호문 마이그레이션 계획 수립	Plan migration of existing ciphertext
+Cipher.getInstance("AES/GCM/NoPadding")	Cipher.getInstance("AES/GCM/NoPadding")
+고유 nonce, 키 관리, 인증 태그 및 호환성 검증	Verify unique nonces, key management, authentication tags and compatibility
+표준 SecretKeySpec 생성자에 직접 고정 바이트 배열 또는 문자열 리터럴 변환 전달 (값 비출력)	Fixed byte array or string literal conversion passed directly to standard SecretKeySpec; value suppressed
+암호화 키가 코드·배포물에서 재현되거나 공유될 위험	Encryption keys may be recovered from or shared through source or artifacts
+독립적인 비밀관리 및 안전한 키 생성·주입 사용	Use independent secret management and secure key generation and injection
+개발 합성 키는 테스트 범위에 격리하고 실제 키와 분리	Isolate synthetic development keys from real keys
+보호된 키 공급원에서 읽은 바이트 배열로 SecretKeySpec 생성	Construct SecretKeySpec from bytes obtained from a protected key source
+실제 사용 목적·키 출처·공개 여부·교체 계획 확인	Verify purpose, key source, exposure and rotation plan
+표준 IvParameterSpec 또는 GCMParameterSpec에 직접 고정 바이트 배열 전달 (값 비출력)	Fixed byte array passed directly to standard IvParameterSpec or GCMParameterSpec; value suppressed
+같은 키에서 IV/nonce 재사용 시 암호 모드에 따라 기밀성·무결성 저하 위험	IV or nonce reuse with the same key may weaken confidentiality or integrity depending on the mode
+암호 모드에 맞는 예측 불가능성 또는 유일성이 보장되는 IV/nonce 적용	Use an unpredictable or unique IV or nonce as required by the mode
+검증된 암호 API의 자동 생성 기능 또는 충돌 방지 전략 사용	Use verified automatic generation or collision prevention
+암호 모드의 요구사항에 맞게 생성한 IV/nonce를 암호문과 함께 관리	Manage mode-appropriate IV or nonce together with ciphertext
+암호화/복호화 모드·동일 키 재사용·실제 IV/nonce 생성 및 보존 정책 확인	Verify encryption mode, key reuse and actual IV or nonce generation and retention
+비밀 관련 이름에 문자열 리터럴 대입 후보 (값 비출력)	String literal assigned to a secret-related name; value suppressed
+소스 또는 배포물에 비밀 노출 가능	Secrets may be exposed in source or artifacts
+비밀 관리 서비스 또는 보호된 실행 환경에서 주입	Inject secrets from a secret manager or protected runtime environment
+개발용 합성 값은 테스트 전용 파일로 분리	Isolate synthetic development values in test-only files
+System.getenv("APP_SECRET")	System.getenv("APP_SECRET")
+실제 비밀인지 확인하고 이미 노출된 키는 교체; 환경변수 접근 통제 확인	Verify whether it is a real secret, rotate exposed keys and verify environment access controls
+java.util.Random 사용 후보; 보안 목적 미확인	java.util.Random use candidate; security purpose unverified
+보안 토큰에 사용 시 예측 가능	Predictable when used for security tokens
+보안 목적에는 SecureRandom 사용	Use SecureRandom for security purposes
+비보안 시뮬레이션은 분리	Separate non-security simulations
+new java.security.SecureRandom()	new java.security.SecureRandom()
+실제 사용 목적 및 시드 관리 확인	Verify actual purpose and seed management
+ObjectInputStream 생성 후보; 입력 출처 및 필터 미확인	ObjectInputStream construction candidate; origin and filters unverified
+신뢰하지 않는 역직렬화 입력의 위험	Risk from untrusted deserialization input
+신뢰하지 않는 Java 직렬화 입력을 피함	Avoid untrusted Java serialization input
+필요 시 엄격한 허용 타입/크기 제한 및 격리	If necessary use strict type and size allowlists and isolation
+검증된 DTO 기반 데이터 형식으로 대체	Replace with a verified DTO-based data format
+스트림 원천, 허용 타입, 필터 및 런타임 버전 확인	Verify stream origin, allowed types, filters and runtime version
+Runtime.exec/ProcessBuilder 호출 후보; 인자 흐름 미확인	Runtime.exec or ProcessBuilder call candidate; argument flow unverified
+비신뢰 입력이 명령에 반영될 위험	Untrusted input may influence commands
+외부 명령 대신 표준 라이브러리 사용	Use standard libraries instead of external commands
+고정 실행 파일과 허용 목록 인자, 최소 권한	Use fixed executable, allowlisted arguments and least privilege
+고정된 명령 및 검증된 독립 인자 사용	Use a fixed command and independently validated arguments
+입력 출처·셸 사용·옵션 주입 여부 확인	Verify input origin, shell use and option injection
+XML 파서의 외부 엔티티/DTD 허용 설정 후보	XML parser setting candidate permitting external entities or DTD
+외부 자원 접근 및 정보 노출 가능	External resource access and information exposure possible
+외부 엔티티와 DTD 처리 차단	Disable external entities and DTD processing
+업무상 필요한 XML은 검증된 로컬 자원만 허용	Permit only verified local resources where required
+factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)	factory.setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+파서 구현별 옵션 지원 및 실패 시 중단 확인	Verify parser-specific option support and fail-closed behavior
+HTTP URL 객체 생성 또는 표준 HTTP 호출의 평문 주소 선언 후보; 실제 송신 미확인	Plain HTTP URL or standard HTTP call address candidate; actual transmission unverified
+평문 통신에서 데이터 노출 가능	Plaintext communication may expose data
+HTTPS 및 정상 인증서 검증 적용	Use HTTPS with valid certificate verification
+시험용 로컬 환경은 운영 설정과 분리	Separate local test environments from production
+HTTPS 테스트 주소 및 정상 TLS 검증 사용	Use an HTTPS test address and normal TLS verification
+실제 네트워크 경로와 전송 데이터 확인	Verify actual network route and transmitted data
+표준 SSLContext의 구형 SSL/TLS 프로토콜 명시 사용 후보	Explicit legacy SSL/TLS protocol use candidate in standard SSLContext
+구형 프로토콜 사용 시 통신 보호 약화 가능	Legacy protocols may weaken transport protection
+지원되는 안전한 TLS 프로토콜과 검증된 기본 설정 사용	Use supported secure TLS protocols and verified defaults
+레거시 연계는 별도 격리 및 교체 계획 수립	Isolate legacy integration and plan replacement
+SSLContext.getInstance("TLS")	SSLContext.getInstance("TLS")
+실제 활성 프로토콜·암호 스위트·인증서 검증과 호환성 확인	Verify active protocols, cipher suites, certificate verification and compatibility
+보호정보 후보 요청값이 로그 인자로 직접 전달되는 구문	Protected request data candidate passed directly to a log argument
+로그 접근자에게 정보가 노출될 가능성	Log readers may be exposed to protected information
+불필요한 보호정보 로그 제거	Remove unnecessary protected data logging
+업무상 필요하면 검증된 마스킹 및 접근 제어	If required apply verified masking and access controls
+logger.info("요청 처리 완료")	logger.info("Request processing complete")
+로깅 레벨·실제 출력값·필드 분류 및 보존 정책 확인	Verify log level, actual output, classification and retention policy
+MyBatis 문자열 치환 후보; 외부 입력 출처 미확인	MyBatis string substitution candidate; external input origin unverified
+외부 입력 치환 시 SQL 구조 변경 가능	External input may alter SQL structure
+값은 파라미터 바인딩 적용	Use parameter binding for values
+식별자는 허용 목록과 고정 분기 사용	Use allowlists and fixed branches for identifiers
+WHERE ID = #{id}	WHERE ID = #{id}
+입력 출처 및 식별자 허용 목록 검증	Verify input origin and identifier allowlists
+디버그 또는 상세 오류 노출 설정 후보	Debug or detailed error exposure setting candidate
+내부 구조·진단 데이터 노출 가능	Internal structure and diagnostic data may be exposed
+운영 환경의 디버그 및 상세 오류 노출 비활성화	Disable debug and detailed error exposure in production
+개발 프로필에 한정하고 접근 제한	Restrict to development profiles and limit access
+server.error.include-stacktrace=never	server.error.include-stacktrace=never
+유효 프로필·오류 응답 및 로그 접근 확인	Verify effective profile, error responses and log access
+관리 엔드포인트 전체 노출 설정 후보	Management endpoint wildcard exposure setting candidate
+관리 정보·기능의 비인가 접근 가능	Unauthorized access to management data or operations possible
+필요한 관리 엔드포인트만 허용	Allow only required management endpoints
+별도 관리망 및 강한 인증·인가 적용	Use separate management network and strong authentication and authorization
+management.endpoints.web.exposure.include=health	management.endpoints.web.exposure.include=health
+실제 관리 포트·보안 필터·노출 엔드포인트 확인	Verify actual management port, security filters and exposed endpoints
+TLS 인증서 검증을 무시하는 설정 후보	Setting candidate that ignores TLS certificate verification
+중간자 공격으로 정보 노출 가능	Information exposure possible through interception
+서버 인증서 및 호스트 이름 검증 활성화	Enable certificate and hostname verification
+사설 CA를 신뢰 저장소에 등록	Register private CA in trust store
+feign.httpclient.disable-ssl-validation=false	feign.httpclient.disable-ssl-validation=false
+사용 중인 클라이언트와 유효 프로필의 실제 검증 설정 확인	Verify actual client and effective profile verification settings
+표준 HostnameVerifier.verify의 본문이 검증 없이 항상 true를 반환함	Standard HostnameVerifier.verify body always returns true without verification
+이 검증기를 사용하면 호스트 이름 불일치가 허용될 수 있음	Use of this verifier may allow hostname mismatches
+기본 호스트 이름 검증기를 사용하고 우회 구현 제거	Use default hostname verification and remove bypass
+사설 CA·테스트 인증서도 정상 호스트 이름 및 신뢰 체인으로 검증	Verify private CA and test certificates with normal hostnames and trust chains
+HttpsURLConnection.getDefaultHostnameVerifier()	HttpsURLConnection.getDefaultHostnameVerifier()
+호스트 불일치 인증서 거부 및 실제 검증기 등록 여부 확인	Verify rejection of mismatched hostnames and actual verifier registration
+표준 X509TrustManager 인증서 검증 메서드의 본문이 비어 있음	Standard X509TrustManager certificate verification body is empty
+이 신뢰 관리자를 사용하면 인증서 체인 검증이 생략될 수 있음	Use of this trust manager may skip certificate-chain verification
+표준 TrustManagerFactory 기반 검증 사용	Use standard TrustManagerFactory-based verification
+신뢰 저장소에 승인된 사설 CA를 등록	Register approved private CA in trust store
+TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())	TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+신뢰되지 않은 인증서 거부 및 실제 SSLContext 등록 여부 확인	Verify rejection of untrusted certificates and actual SSLContext registration
+요청 데이터가 알려진 HTTP 목적지 인자로 전달되는 정적 경로; 허용 목록 검증 미확인	Static path from request data to known HTTP destination argument; allowlist unverified
+공격자가 제어하는 목적지라면 내부 서비스 접근 위험	Attacker-controlled destinations may permit internal service access
+고정된 목적지 또는 승인된 호스트/스킴/포트만 허용	Allow fixed destinations or approved hosts, schemes and ports only
+별도 송신 프록시와 네트워크 접근 제한	Use separate egress proxy and network access controls
+고정된 서비스 주소와 검증된 개별 요청 파라미터 사용	Use a fixed service address and validated individual request parameters
+DNS/리다이렉트/IP 및 실제 목적지 통제 확인	Verify DNS, redirects, IPs and actual destination controls
+요청 데이터가 SQL 텍스트 인자로 직접 전달되는 정적 경로; 바인딩 및 검증 미확인	Static path from request data directly to SQL text argument; binding and validation unverified
+입력이 SQL 구조를 제어할 경우 비인가 조회·변경 위험	Input controlling SQL structure may permit unauthorized reads or writes
+SQL 구조를 고정하고 외부 입력은 파라미터로 바인딩	Fix SQL structure and bind external input as parameters
+동적 식별자가 필요하면 엄격한 허용 목록 적용	Use strict allowlists for necessary dynamic identifiers
+jdbcTemplate.queryForObject("SELECT NAME FROM MEMBER WHERE ID = ?", String.class, id)	jdbcTemplate.queryForObject("SELECT NAME FROM MEMBER WHERE ID = ?", String.class, id)
+실제 SQL 조립 및 드라이버 바인딩, 권한 범위 확인	Verify SQL construction, driver binding and authorization scope
+명시 text/html 응답 본문에 요청 문자열 원천이 직접 또는 해석된 경로로 반환되는 후보; 실제 렌더링 및 문맥별 인코딩 미확인	Request string returned directly or through a resolved path in explicit text/html body; actual rendering and contextual encoding unverified
+브라우저가 신뢰하지 않는 입력을 HTML로 해석할 경우 스크립트 실행 위험	Browser interpretation of untrusted input as HTML may permit script execution
+HTML 문맥에 맞는 검증된 출력 인코딩 또는 안전한 템플릿 사용	Use verified contextual HTML encoding or safe templates
+HTML이 필요하지 않으면 명시 text/plain 또는 JSON 응답 사용 및 콘텐츠 타입 검증	If HTML is unnecessary use explicit text/plain or JSON and verify content type
+안전한 템플릿의 자동 이스케이프 기능 사용	Use automatic escaping in a safe template
+실제 콘텐츠 타입·브라우저 렌더링·출력 문맥·인코딩 및 음성 테스트 확인	Verify content type, browser rendering, context, encoding and negative tests
+분류된 보호정보 원천이 명시 파일 내용 인자로 전달되는 후보; 저장 결과 및 보호조치 미확인	Classified protected source passed to explicit file content argument; storage and protection unverified
+파일 접근자에게 보호정보가 노출될 가능성	File readers may be exposed to protected data
+불필요한 보호정보 저장 제거 및 필요한 경우 검증된 보호조치 적용	Remove unnecessary protected data storage and apply verified protection if needed
+저장 위치 접근 통제·보존 기간·최소 수집 및 삭제 정책 적용	Apply storage access control, retention, data minimization and deletion policy
+필요한 최소 필드만 검증된 보호 처리 후 저장	Store only minimum required fields after verified protection
+파일 실제 내용·권한·보존 정책·분류 근거 및 보호 효과 확인	Verify actual file content, permissions, retention, classification and protection
+분류된 보호정보가 메시지 본문 인자 후보로 전달됨; 실제 브로커·직렬화·보호 미확인	Classified protected data passed to message body candidate; broker, serialization and protection unverified
+브로커 및 구독자에게 불필요한 정보가 노출될 가능성	Unnecessary data may be exposed to brokers and subscribers
+업무상 필요한 최소 필드만 발행하고 보호조치 적용	Publish only required minimum fields with appropriate protection
+토픽 접근 통제·보존 기간·메시지 보호 및 구독자 검증	Control topic access, retention, message protection and subscribers
+최소 정보의 합성 DTO를 검증된 보호 처리 후 발행	Publish a minimal synthetic DTO after verified protection
+메시지 실제 직렬화·전송 설정·구독 권한·재처리 및 보존 정책 확인	Verify serialization, transport, subscriber permissions, reprocessing and retention
+분류된 보호정보가 캐시 값 인자 후보로 전달됨; 실제 저장·보호 미확인	Classified protected data passed to cache value candidate; actual storage and protection unverified
+캐시 접근자나 공유 캐시를 통해 정보가 노출될 가능성	Cache readers or shared caches may expose data
+불필요한 보호정보 캐시 제거 및 필요한 경우 검증된 보호 처리	Remove unnecessary protected data caching or apply verified protection
+캐시 접근 통제·TTL·격리 및 무효화 정책 적용	Apply cache access controls, TTL, isolation and invalidation policy
+업무에 필요한 최소 필드를 제한된 기간 동안 보호 처리 후 캐시	Cache minimum required fields with verified protection for a limited time
+실제 캐시 구성·직렬화·접근 권한·TTL·저장 상태 확인	Verify cache configuration, serialization, permissions, TTL and storage status
+요청 데이터가 파일 접근 경로 인자로 전달되는 정적 후보; 허용 루트 및 검증 미확인	Static candidate request data reaching file path argument; allowed root and validation unverified
+입력이 파일 위치를 제어하면 허용 범위 밖의 읽기/쓰기 위험	Input controlling file location may allow reads or writes outside allowed scope
+검증된 허용 루트 내부의 안전한 식별자만 사용	Use safe identifiers within a verified allowed root
+파일 저장소 식별자와 실제 경로를 분리하고 최소 권한 적용	Separate storage identifiers from paths and apply least privilege
+허용된 파일 ID를 서버 내부 저장 경로로 매핑	Map permitted file IDs to internal server storage paths
+정규화 경로·실제 파일 링크·디렉터리 경계 검증	Verify normalized paths, actual links and directory boundaries
+요청 데이터가 명령 실행 또는 명령 구성 인자로 전달되는 정적 후보; 검증 미확인	Static candidate request data reaching command execution or command construction argument; validation unverified
+명령 또는 인자 제어 시 비인가 프로세스 동작 위험	Control of commands or arguments may permit unauthorized process actions
+외부 명령 대신 표준 API를 사용하고 사용자 명령 입력을 제거	Use standard APIs and remove user command input
+고정 실행 파일, 허용 인자, 제한 계정과 자원 한도	Use fixed executables, allowed arguments, limited accounts and resource limits
+업무 코드별 고정된 내부 처리 함수 호출	Invoke a fixed internal processing function for each business code
+실행 파일·인자 허용 목록과 셸 사용 여부 확인	Verify executable, allowed arguments and shell use
+표준 HttpSecurity CSRF 비활성 선언 후보; 세션·Cookie 인증 및 실제 필터 적용 미확인	Standard HttpSecurity CSRF disable candidate; session/cookie authentication and actual filter application unverified
+브라우저가 자동 전송하는 인증정보를 사용하면 요청 위조 위험	Forged requests possible when browser automatically sends credentials
+세션 기반 브라우저 인증에는 CSRF 보호 유지	Keep CSRF protection for session-based browser authentication
+상태 없는 토큰 전용 API라면 인증 방식과 예외 범위를 검증	For stateless token-only APIs verify authentication and exception scope
+필요한 경로에만 검증된 보호 정책 적용	Apply a verified protection policy only to necessary paths
+Cookie·세션 사용, 예외 경로와 상태 변경 요청의 위조 방지 검증	Verify cookie and session use, exception paths and anti-forgery controls for state changes
+요청 식별자와 데이터 조회 조건이 연결된 정적 후보; 객체 접근 권한은 미확인	Static candidate linking request identifier to data query condition; object authorization unverified
+요청량 제한 선언 또는 외부 적용 범위 수동 점검	Review rate-limit declarations and external enforcement scope
+업무 정책에 비해 제한이 약하면 공유 자원 고갈 가능	Limits above the approved request rate may exhaust shared resources
+엔드포인트와 호출 주체에 맞춘 요청 제한 적용	Set request limits for each endpoint and caller scope
+Gateway 제한과 서비스 자원 제한을 함께 검토	Review gateway request limits and service resource limits together
+업무상 승인된 요청량과 초과 시 처리 방식을 정책으로 설정	Configure the approved request rate and the behavior when it is exceeded
+실제 적용 경로·프록시·환경별 임계값·초과 응답 및 우회 경로 확인	Verify enforcement paths, proxies, per-environment thresholds, over-limit responses, and bypass paths
+소유권 또는 업무 권한이 검증되지 않으면 타인의 데이터 접근 위험	Without ownership or business authorization checks other users' data may be accessed
+서버에서 객체 소유권 및 권한을 검증	Verify object ownership and authorization on server
+사용자 범위를 DB 조건에 포함하고 공통 인가를 적용	Include user scope in DB criteria and apply common authorization
+인증 주체에 허용된 객체만 조회하는 저장소 메서드 사용	Use a repository method that retrieves only objects authorized for the authenticated principal
+업무 권한 정책·공통 인가·소유권 검증과 음성 테스트 확인	Verify business authorization policy, common authorization, ownership and negative tests
+응답에서 개인신용정보·민감정보·고유식별정보 분류 근거를 확인; 업무상 최소 제공 필요성 미확인	Response includes personal credit, sensitive or unique identifier classification evidence; minimum disclosure need unverified
+필요 이상의 보호정보 제공 가능성	More protected information than necessary may be disclosed
+업무에 필요한 응답 DTO와 필드 허용 목록 정의	Define response DTO and field allowlist required for the purpose
+권한별 응답 필드 분리 및 검증된 마스킹	Separate response fields by permission and apply verified masking
+외부 응답 전용 DTO로 최소 필드만 매핑	Map only minimum fields to an external response DTO
+업무 목적·법적 근거·인가 및 실제 직렬화 결과 확인	Verify purpose, legal basis, authorization and actual serialization
+Entity 타입이 요청 Body 선언에 직접 사용됨; 실제 저장 경로·허용 필드 통제 미확인	Entity type used directly in request body; persistence path and field controls unverified
+클라이언트가 의도하지 않은 내부 속성에 값을 바인딩할 가능성	Client may bind unintended internal attributes
+별도 입력 DTO와 명시적 필드 매핑 사용	Use separate input DTO and explicit field mapping
+서버 내부에서 권한별 변경 가능 필드를 검증	Verify modifiable fields per permission internally
+요청 전용 DTO의 허용 필드만 Entity에 반영	Copy only allowed request DTO fields to the entity
+직렬화 제외 설정·저장 경로·권한별 변경 필드 확인	Verify serialization exclusions, persistence path and permission-specific fields
+세션 쿠키 Secure 또는 HttpOnly 비활성화 선언 후보	Session cookie Secure or HttpOnly disable declaration candidate
+인증 쿠키의 노출 위험 증가 가능	Authentication cookie exposure risk may increase
+HTTPS 환경에서 Secure 및 HttpOnly 활성화	Enable Secure and HttpOnly in HTTPS environments
+개발 환경은 운영 프로필과 분리	Separate development and production profiles
+server.servlet.session.cookie.secure=true; server.servlet.session.cookie.http-only=true	server.servlet.session.cookie.secure=true; server.servlet.session.cookie.http-only=true
+실제 응답 Set-Cookie 속성 및 인증 방식 확인	Verify actual Set-Cookie attributes and authentication mode
+표준 MultipartFile.transferTo 호출 선언 후보; 업로드 검증 및 저장 범위 미확인	Standard MultipartFile.transferTo declaration candidate; upload validation and storage scope unverified
+파일 유형·크기·저장 경로 통제가 부족하면 비인가 파일 저장 위험	Insufficient file type, size or location controls may allow unauthorized storage
+파일 크기와 허용 유형을 검증하고 서버 생성 식별자로 격리 저장	Validate size and allowed type; isolate with server-generated identifiers
+업로드 저장소 실행 권한 차단 및 검사 절차 적용	Disable execution in upload storage and implement scanning
+허용 크기·유형 검증 후 서버 생성 경로에 저장	Store to a server-generated path after size and type validation
+파일 원천·실제 검증·저장 경계 및 음성 테스트 확인	Verify file origin, actual validation, storage boundaries and negative tests
+명시 예외 처리 메서드에서 예외 메시지 직접 반환 후보	Explicit exception handler directly returning exception message candidate
+내부 오류·구현 정보 노출 가능성	Internal errors or implementation data may be exposed
+외부 응답에 고정 오류 코드와 안전한 메시지 사용	Use fixed error codes and safe messages in external responses
+상세 원인은 접근 제어된 로그에 별도로 기록	Record details separately in access-controlled logs
+return ResponseEntity.badRequest().body("요청 처리 실패");	return ResponseEntity.badRequest().body("Request failed");
+실제 예외 메시지·응답 매체·예외 처리 적용 여부 확인	Verify exception message, response media and handler application
+보호정보가 지원 HTTP 요청 본문 인자에 원본 또는 인코딩/복호화 상태로 도달하는 후보	Protected data reaches supported HTTP body argument in original, encoded or decrypted state candidate
+불필요한 데이터 제공 또는 보호 미흡 가능성	Unnecessary disclosure or inadequate protection possible
+업무 목적에 필요한 최소 필드 및 검증된 보호 적용	Use minimum required fields and verified protection
+송신 권한·수신 주체·보존 기간·전송 구간 통제 확인	Verify sender authority, recipient, retention and transport controls
+필요한 최소 필드로 구성한 송신 전용 DTO 사용	Use an outbound DTO containing only minimum required fields
+실제 요청 내용·데이터 보호 정책·수신 권한·TLS 및 업무 목적 확인	Verify actual request content, protection policy, recipient authority, TLS and purpose
+명시 CrossOrigin의 전체 출처 허용 선언 후보; 실제 정책·credentials 미확인	Explicit CrossOrigin wildcard declaration candidate; actual policy and credentials unverified
+업무상 허용하지 않은 출처의 브라우저 접근 또는 설정 충돌 가능	Unapproved browser origins may access data or policies may conflict
+필요한 신뢰 출처만 명시 허용	Explicitly allow only required trusted origins
+공개 API는 인증된 API와 분리하고 전역 정책·우선순위 검증	Separate public and authenticated APIs and verify global policy precedence
+@CrossOrigin(origins = "https://trusted.example")	@CrossOrigin(origins = "https://trusted.example")
+실제 preflight·credentials·출처·전역 CORS 설정 검증	Verify actual preflight, credentials, origin and global CORS settings
+직접 생성한 파일 자원의 단순 지역 경로에서 close 또는 자원 관리 구문 미검출	No close or resource management detected on simple local path of directly created file resource
+파일 핸들 누적 또는 자원 고갈 가능	File handles may accumulate or resources may be exhausted
+try-with-resources로 자원 수명 관리	Manage resource lifetime with try-with-resources
+소유권과 종료 책임을 명시하고 예외 경로 검증	Specify ownership and closing responsibility and verify exception paths
+try (InputStream in = new FileInputStream(path)) { /* 처리 */ }	try (InputStream in = new FileInputStream(path)) { /* process */ }
+실제 자원 소유권·예외 및 조기 종료 경로 확인	Verify actual resource ownership, exceptions and early exits
+WHERE 없는 변경 SQL 선언 후보	Modification SQL declaration candidate without WHERE
+의도하지 않은 대량 데이터 변경 가능	Unintended bulk data changes possible
+업무 식별자 조건 및 권한 확인 적용	Apply business identifier criteria and authorization checks
+의도된 일괄 작업이면 승인·범위 제한·복구 검증	For intentional bulk changes verify approval, scope limits and recovery
+UPDATE MEMBER SET STATUS = #{status} WHERE ID = #{id}	UPDATE MEMBER SET STATUS = #{status} WHERE ID = #{id}
+업무상 일괄 처리 의도·트랜잭션·영향 행 확인	Verify intended bulk processing, transaction and affected rows
+지원되지 않는 경로/HTTP Method	Unsupported path or HTTP method
+동일 Method·경로 또는 ANY 복수 선언	Duplicate method/path or ANY declaration
+동일 템플릿 경로의 서로 다른 변수명 선언	Equivalent path templates with different variable names
+중복 파라미터 선언	Duplicate parameter declaration
+경로와 파라미터 불일치	Path and parameter mismatch
+경로 변수 선언 미해결	Unresolved path variable declaration
+JAA 분석 보고서	JAA Analysis Report
+JAA API 통합 분석	JAA API Analysis
+검색은 전체 셀에 적용됩니다. 열 제목을 눌러 정렬할 수 있습니다. 대용량 보고서는 Excel 필터 사용을 권장합니다.	Search covers all cells. Click a column header to sort. For large reports use Excel filters.
+검색	Search
+API, 필드, 보안 이슈 검색	Search APIs, fields and security findings
+행	rows
+호출 샘플 생성 불가 — 동적 경로/주소/요청 제한 확인	Cannot generate request sample. Check dynamic path, address or request limits.
+합성 본문 제한 초과 또는 매체 구성 미해결	Synthetic body exceeds limits or its media type is unresolved.
+테스트 주소·인증·업무값 확인 필요. GET 포함 부작용 확인. 합성 샘플	Synthetic sample. Check the test address, credentials and business inputs. Check side effects, including for GET.
+완전한 요청 구성 미해결 — Postman/cURL 미생성	The request is unresolved. Postman and cURL samples are unavailable.
+cURL 템플릿: 미설정 주소/Header 변수 치환 및 인용 검토 후 실행	cURL template. Fill in the address and header variables and review quoting before running.
+생성된 합성 요청 파일이 있는 출력 디렉터리에서 실행; Postman 파일 항목은 직접 선택	Run from the directory containing the synthetic request file. Select the file manually in Postman.
+충돌 API — 자동 호출 명령 및 Postman 요청 미생성	Conflicting API. Automatic commands and Postman requests are unavailable.
+함수형 ServerRequest/ServerResponse 바인딩 미해결 — 실행 요청 미생성	Functional ServerRequest or ServerResponse binding is unresolved.
+본문 매체와 HTTP Method 조합 미해결	Request body media and HTTP method combination is unresolved.
+본문 바인딩 이름 충돌	Request body binding name conflict
+제약조건 합성 불가	Cannot synthesize values for the constraints
+필수 Query 합성값 없음	No synthetic value for required query parameter
+Form/Multipart와 RequestBody 복합 바인딩 미해결	Combined form or multipart and RequestBody binding is unresolved.
+복수 RequestBody 선언 — 본문 구조 및 실행 샘플 미해결	Multiple RequestBody declarations leave the body and executable samples unresolved.
+JSON consumes 조건의 Body 미해결	Body required by the JSON consumes condition is unresolved.
+Form/Multipart 본문 구성이 미해결	Form or multipart body is unresolved.
+명시 매체의 합성 입력 / 실제 바인딩·업무 조건 검토	Synthetic input for declared media. Review actual binding and business conditions.
+합성 업로드 파일은 형식·크기·업무 조건을 검토 후 테스트용으로 교체	Check the format, size and business conditions before replacing the synthetic upload file.
+매핑 조건과 요청 입력 조합을 수동 확인	Review how mapping conditions and request inputs fit together.
+명세 전용 — 실행 요청 미생성	Specification only. No executable request.
+소스·명세 차이 확인 후 테스트	Review source and specification differences before testing.
+명세 인증 조합의 테스트 환경 입력을 확인하세요.	Review the test inputs for the specified authentication combination.
+명세 인증 입력 위치 확인 후 테스트	Review credential input locations before testing.
+소스 호출 주소 후보	Source endpoint candidate
+실제 활성·주소 미확인	Runtime activation and address unverified
+문서의 인증 요구와 소스의 공개 인가 선언이 다른 수동 검토 후보	Review the mismatch between documented authentication requirements and a source rule allowing anonymous access.
+인증이 필요한 기능이라면 비인가 호출 가능성	Protected operations may be accessible without authentication.
+의도한 인증 요구와 최초 적용 필터·인가 정책을 일치시킴	Align the intended authentication requirement with the first applicable filter and authorization policy.
+공개 API라면 공개 사유를 기록하고 명세와 예외 범위를 맞춤	For public APIs, document the rationale and align the specification and exception scope.
+보호 경로와 공개 경로를 각각 명시하고 적용 순서를 검증	Declare protected and public paths explicitly and verify rule ordering.
+Gateway·필터 체인 순서·프로필·메서드 통제 및 인증 없는 테스트 요청의 거부 여부 확인	Verify the gateway, filter order, profiles and method controls. Confirm unauthenticated test requests are rejected.
+필터의 공개 경로에 권한을 요구하는 메서드 선언이 연결됨	A method on a public filter path declares an authorization requirement.
+메서드 인가가 활성화되지 않으면 의도한 접근 제한이 적용되지 않을 가능성	The intended access restriction may be absent when method security is disabled.
+메서드 인가의 활성 조건과 필터 정책을 확인하고 권한 요구를 명시함	Verify the method security activation conditions and filter policy, and declare the required authority.
+공개 필터 경로가 필요한 경우 검증된 메서드 인가 적용 여부를 별도 시험	When the filter path must be public, test enforcement at the method boundary separately.
+테스트 사용자 권한별로 같은 소스 경로의 접근 정책을 검증	Test the same route with test users holding different authorities.
+의도된 계층별 차이, 프로필, 기본 Chain 및 메서드 보안 활성 상태 확인	Verify intended differences between layers, profiles, the default chain and method security activation.
+검증 제약이 선언된 요청 DTO에 명시적인 바인딩 검증 선언 미확인	Explicit binding validation was unverified for a request DTO with declared constraints.
+바인더나 서비스 검증이 없다면 선언된 제약을 위반하는 값이 전달될 가능성	Values that violate the declared constraints could pass when binder and service validation are absent.
+요청 제약과 일치하는 검증 경계를 명시하고 예외 응답을 확인	Declare a validation boundary for the request constraints and check its error responses.
+공통 바인더나 서비스 검증이 활성화된 경우 해당 실행 근거 보존	Retain evidence of an active shared binder or service validation when applicable.
+요청 DTO 제약과 바인딩 검증 선언을 함께 적용	Apply binding validation with the request DTO constraints.
+커스텀 바인더, 그룹 및 실제 제약 위반 요청의 처리 확인	Verify the custom binder, validation groups and handling of requests that violate constraints.
+평문 근거가 있는 보호정보 원천이 SQL 저장 인자에 도달함	A protected-data origin with plaintext evidence reaches a SQL write argument.
+컬럼의 접근 통제나 보호 정책이 충분하지 않으면 저장 데이터 노출 가능성	Stored data could be exposed if column access controls or protection policies are insufficient.
+저장 필요성·분류·보호 정책을 확인하고 필요한 경우 검증된 컬럼 보호를 적용	Review the need for storage, classification and protection policy. Apply verified column protection where needed.
+보관 최소화, 접근 통제, 감사 및 분리 저장의 적용 범위를 확인	Verify the scope of retention minimization, access controls, audit and isolated storage.
+업무에 필요한 컬럼만 권한 검증 후 저장	After verifying authorization, store only the columns required by the business operation.
+실제 저장 형식, DB 암호화·보관 정책 및 접근 감사가 동작하는지 확인	Verify the actual storage format, database encryption, retention controls and access auditing.

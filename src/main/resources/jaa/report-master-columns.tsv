@@ -1,0 +1,87 @@
+순서	그룹	키	표시명	계약
+1	식별	API_ID	API ID	API 연결 없는 행은 해당 없음
+2	식별	NAME_KO	API 한글명	원문 및 추론 구분
+3	식별	METHOD	HTTP Method	ANY/미해결 허용
+4	식별	PATH	API 경로	조건별 선언 경로
+5	식별	ROW_TYPE	행 구분	API / SPEC_ONLY / ENTRY / UNLINKED / PROJECT / RULE / DIAGNOSTIC
+6	식별	ENTRY_ID	진입점 ID	API/배치/메시지 등
+7	식별	MODULE	모듈·범위	모듈 ID 및 범위
+8	식별	CATEGORY	업무 분류	명시 또는 추론
+9	식별	PURPOSE	API 용도	설명 원문 및 후보
+10	식별	ENTRY_SOURCE	진입점·설명 출처	클래스/메서드/라인/명세/설명 상태
+11	식별	PRIORITY	점검 우선순위	최고 위험도·보호정보·미해결 기반 정렬 우선순위 및 사유
+12	판단	REQ_PI	요청 개인정보	Y/N/U
+13	판단	RES_PI	응답 개인정보	Y/N/U
+14	판단	REQ_CREDIT	요청 개인신용정보	Y/N/U
+15	판단	RES_CREDIT	응답 개인신용정보	Y/N/U
+16	판단	REQ_SENSITIVE	요청 민감정보	Y/N/U
+17	판단	RES_SENSITIVE	응답 민감정보	Y/N/U
+18	판단	REQ_UNIQUE	요청 고유식별정보	Y/N/U
+19	판단	RES_UNIQUE	응답 고유식별정보	Y/N/U
+20	판단	REQ_AUTH	요청 인증정보	Y/N/U
+21	판단	RES_AUTH	응답 인증정보	Y/N/U
+22	판단	AUTHN	인증 적용 여부	Y/N/U
+23	판단	AUTHZ	인가 적용 여부	Y/N/U
+24	판단	DB_USED	DB 접근 여부	Y/N/U
+25	판단	EXT_USED	외부 연계 여부	Y/N/U
+26	판단	EXT_PRIV	보호정보 외부 전송 여부	Y/N/U
+27	판단	RES_CLEAR	보호정보 평문 응답 여부	Y/N/U
+28	판단	DB_CLEAR	보호정보 평문 저장 여부	Y/N/U
+29	판단	EXT_CLEAR	보호정보 평문 전송 여부	Y/N/U
+30	판단	LOG_PRIV	보호정보 로그 출력 여부	Y/N/U
+31	판단	FINDING_YNU	시큐어 코딩 결함 여부	Y/N/U
+32	판단	SUSPECT_YNU	시큐어 코딩 의심 여부	Y/N/U
+33	판단	MANUAL_YN	수동 점검 필요	Y/N
+34	판단	FINDING_COUNT	확인 결함 건수	고유 건수(활성/예외 별도 집계)
+35	판단	SUSPECT_COUNT	의심사항 건수	고유 건수
+36	판단	MAX_SEVERITY	최고 위험도	활성 이슈 및 판단 상태 명시
+37	판단	SEVERITY_COUNTS	위험도별 건수	Critical/High/Medium/Low/Info/Unknown별 확인·의심·예외 수
+38	명세	REQ_PARAMS	요청 파라미터	위치별 필드 ID·경로·한글명·타입·필수·기본값·분류·근거
+39	명세	REQ_BODY	요청 Body	객체/필드 및 보호형태, Content-Type
+40	명세	VALIDATION	입력 검증	필드별 제약·실행 근거
+41	명세	RESPONSE	응답 데이터	상태·Content-Type·모든 필드/분류/보호형태
+42	명세	STATUS_ERRORS	응답 코드·오류	상태/예외/업무 코드 후보
+43	명세	SPEC_DIFF	Swagger·소스 차이	출처별 값·차이·근거
+44	명세	CLASS_REASON	보호정보 분류·사유	필드/컬럼 ID별 분류·규칙·근거·신뢰 상태
+45	테스트	CALL_URL	호출 URL	인코딩된 URL 또는 템플릿
+46	테스트	CALL_HEADERS	호출 Header 샘플	Header·Cookie·인증 변수
+47	테스트	CALL_BODY	호출 Body 샘플	합성 요청 JSON/XML/Form
+48	테스트	RESPONSE_SAMPLE	응답 구조 예시	합성값·확인되지 않은 구조 제외
+49	테스트	CURL	cURL 호출 명령	POSIX/PowerShell 명령 또는 템플릿
+50	테스트	POSTMAN_ID	Postman 요청 ID	생성 요청 ID/미생성 사유
+51	테스트	CALL_READY	호출 준비 상태	생성 상태·부족값·테스트 환경·부작용
+52	테스트	TEST_CASES	기본 테스트 케이스	정상/경계/누락/타입 오류 및 기대 검증
+53	흐름	ACCESS_DETAIL	인증·인가 근거	설정·필터·조건·공개 후보·미확인 사유
+54	흐름	CALL_PATH	내부 업무 처리 경로	Entry/Flow ID·호출 단계·후보·조건·근거
+55	흐름	DB_TABLES	DB 테이블·CRUD	DataSource·스키마·테이블/CRUD
+56	흐름	DB_READ	DB 조회 데이터	컬럼·조회/조건/JOIN 역할
+57	흐름	DB_WRITE	DB 저장·수정·삭제 데이터	컬럼·보호 상태·삭제 조건
+58	흐름	SQL	관련 SQL	SQL ID·구문·동적 조건
+59	흐름	DB_MAPPING	DB 입출력 매핑	Java 필드↔컬럼 및 근거
+60	흐름	EXTERNAL	외부 연계 대상	Interface ID·대상·방식·방향·주소 후보
+61	흐름	EXT_OUT	외부 전송 데이터	대상별 필드·원천·보호 형태
+62	흐름	EXT_IN	외부 수신 데이터	대상별 필드·사용처
+63	흐름	TRANSPORT	통신 보안	TLS/HTTP 설정 및 근거
+64	흐름	OTHER_SINKS	로그·파일·캐시·메시지	개별 목적지·데이터·보호 형태
+65	흐름	TRANSFORMS	데이터 보호 처리	원본·변환·최종 상태·조건·근거
+66	흐름	DATA_FLOW	데이터 이동 경로	Flow ID·단계·원천·목적지·조건·신뢰 상태
+67	흐름	CONTEXT	트랜잭션·설정·배치·의존성	관련 선언·조건·근거 및 역방향 영향
+68	보안	ISSUES	보안약점·의심사항 목록	이슈/규칙 ID·판단·위험도·데이터·연결 API
+69	보안	REASONS	상세 탐지 사유	이슈 ID별 사유·관련 조건
+70	보안	IMPACTS	예상 영향	이슈 ID별 전제·영향
+71	보안	FIXES	권장 개선 방안	이슈 ID별 권장 조치
+72	보안	ALTERNATIVES	대안·보완 통제	이슈 ID별 적용 조건·한계
+73	보안	SAFE_EXAMPLES	개선 코드 예제	이슈 ID별 안전 예제
+74	보안	CHECKS	추가 확인·검증 방법	이슈 ID별 수동 확인·조치 검증·오탐 조건
+75	보안	STANDARDS	보안 기준·버전	이슈/규칙별 CWE 등
+76	보안	RULE_RESULTS	점검 규칙별 결과	규칙 ID·적용/미검출/미실행/판단 이유
+77	품질	EVIDENCE	소스 근거	Evidence ID·상대 경로·라인·코드·심볼
+78	품질	CONFIDENCE	분석 신뢰 상태	항목 ID별 상태와 이유
+79	품질	DIAGNOSTICS	분석 제한·진단	Diagnostic ID·범위·분석기·성공/실패/제외·원인·사용자 조치
+80	품질	COVERAGE	분석 범위·커버리지	대상/발견/성공/실패/제외/미지원·분모
+81	품질	POLICY	적용 정책·예외	규칙/예외 ID·사유·범위·만료·원본 및 활성 상태
+82	품질	VERSION	분석 기준·버전	run ID·제품/규칙/스키마/설정 해시·프로필
+83	관리	OWNER	담당자	사용자 입력, 기본 빈칸
+84	관리	REVIEW_STATUS	조치 상태	사용자 입력, 기본 미검토
+85	관리	REVIEW_NOTE	검토 의견	사용자 입력, 기본 빈칸
+86	관리	PART	연속행 번호	1/n, 분할 ID; 물리적 한계 때만 분할
