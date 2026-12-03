@@ -51,7 +51,7 @@ public final class JaaCli {
             try{
                 Map<String,String> opts=new LinkedHashMap<>();for(int i=1;i<args.length;i+=2){String key=args[i];if(!Arrays.asList("--source","--config","--global-config").contains(key)||i+1>=args.length||opts.put(key,args[i+1])!=null)throw new IllegalArgumentException();}
                 if(!opts.containsKey("--source"))throw new IllegalArgumentException();Path root=Paths.get(opts.get("--source")).toAbsolutePath().normalize();if(Files.isSymbolicLink(root)||!Files.isDirectory(root,LinkOption.NOFOLLOW_LINKS))throw new IllegalArgumentException();
-                Settings selected=Settings.load(root.toRealPath(),opts);
+                Settings selected=Settings.load(SourceFile.checkedRealPath(root),opts);
                 for(String rule:SecurityRules.descriptions(selected,ReportLanguage.of(selected.reportLanguage)::text))out.println(rule);
                 return 0;
             }catch(Settings.PolicyLockError e){err.println("JAA_POLICY_LOCK_CONFLICT");return 2;}catch(IOException|IllegalArgumentException|SecurityException e){err.println("JAA_CONFIG_INVALID");return 2;}
@@ -72,7 +72,7 @@ public final class JaaCli {
             // 최종 입력 루트는 실제 경로로 고정하고 출력 경로와 분리한다.
             Path source=Paths.get(opts.get("--source")).toAbsolutePath().normalize();
             if(Files.isSymbolicLink(source)||!Files.isDirectory(source,LinkOption.NOFOLLOW_LINKS)) throw new IllegalArgumentException("입력은 실제 디렉터리여야 합니다.");
-            root=source.toRealPath();
+            root=SourceFile.checkedRealPath(source);
             if(opts.containsKey("--output")) requested=Paths.get(opts.get("--output"));
             else { if(root.getParent()==null) throw new IllegalArgumentException("파일시스템 전체가 아닌 프로젝트를 지정하세요."); requested=root.getParent().resolve("jaa-report").resolve(root.getFileName()).resolve(Instant.now().toEpochMilli()+"-"+UUID.randomUUID()); }
             OutputDirectory.validate(root,requested);

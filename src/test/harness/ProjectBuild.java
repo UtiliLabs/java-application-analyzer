@@ -204,7 +204,9 @@ public final class ProjectBuild {
         compile(ROOT.resolve("src/test/java"), testClasses, main+File.pathSeparator+parser);
         Path harness = work.resolve("harness"); Files.createDirectories(harness);
         compile(ROOT.resolve("src/test/runtime"), harness, null);
-        String classpath = harness + File.pathSeparator + main + File.pathSeparator + testClasses + File.pathSeparator + parser;
+        // 자식 JVM은 ROOT에서 시작한다. 체크아웃 절대경로를 런처 인자로 전달하지 않는다.
+        String classpath = String.join(File.pathSeparator, ROOT.relativize(harness).toString(),
+                ROOT.relativize(main).toString(), ROOT.relativize(testClasses).toString(), ROOT.relativize(parser).toString());
         for (String test : tests) run("-cp", classpath, "HarnessChild", test);
         Path meta = main.resolve("META-INF"); Files.createDirectories(meta);
         for (String name : new String[]{"LICENSE", "NOTICE"}) Files.copy(ROOT.resolve(name), meta.resolve(name));
@@ -234,8 +236,9 @@ public final class ProjectBuild {
                     }
                 }
             }
-            run("-jar", staging.toString(), "--console-encoding", "UTF-8", "--version");
-            run("-cp", harness.toString(), "HarnessChild", "RuntimeSmoke", staging.toString());
+            String stagedJar = ROOT.relativize(staging).toString();
+            run("-jar", stagedJar, "--console-encoding", "UTF-8", "--version");
+            run("-cp", ROOT.relativize(harness).toString(), "HarnessChild", "RuntimeSmoke", stagedJar);
             try { Files.move(staging, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING); }
             catch (AtomicMoveNotSupportedException e) { throw new IOException("원자적 JAR 게시 미지원: 기존 JAR 보존", e); }
             System.out.println("빌드 완료: " + ROOT.relativize(target));
@@ -286,7 +289,9 @@ public final class ProjectBuild {
             if(out.isAlive() || err.isAlive() || !failures.isEmpty()) throw new IOException("자식 JVM 출력 수신 실패", failures.peek());
             if (process.exitValue() != 0) throw new IOException("실행 실패: " + Arrays.toString(args) + " / " + process.exitValue());
         } finally {
-            if (process.isAlive()) process.destroyForcibly();
+            if (process.isAlive() && !process.destroyForcibly().waitFor(10, TimeUnit.SECONDS)) {
+                throw new IOException("자식 JVM 종료 실패");
+            }
             process.getInputStream().close(); process.getErrorStream().close(); process.getOutputStream().close();
         }
     }

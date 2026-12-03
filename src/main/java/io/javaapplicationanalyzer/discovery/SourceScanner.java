@@ -46,9 +46,14 @@ public final class SourceScanner {
             private void note(String code, Path file, String reason, String action) { diagnostics.add(new Diagnostic(code, rel(file), Confidence.PARTIAL, reason, action)); }
             /** 파일과 디렉터리를 모두 계산하여 탐색량을 제한한다. */
             private boolean limit(Path path) { if (Thread.currentThread().isInterrupted()) throw new java.util.concurrent.CancellationException(); if (++visited[0] <= MAX_FILES) return false; note("SCAN_LIMIT", path, "탐색 항목 상한 도달", "분석 범위를 분리하여 실행하세요."); return true; }
-            /** 제외 대상 디렉터리는 내부 파일을 열지 않고 건너뛴다. */
+            /** 제외 대상 디렉터리와 Windows 정션은 내부 항목을 탐색하지 않는다. */
             @Override public FileVisitResult preVisitDirectory(Path dir, BasicFileAttributes attrs) {
                 if (limit(dir)) return FileVisitResult.TERMINATE;
+                if (attrs.isOther()) {
+                    excluded[0]++;
+                    note("SCAN_LINK", dir, "디렉터리 재분석 지점 제외", "필요한 소스를 루트 내 일반 파일로 준비하세요.");
+                    return FileVisitResult.SKIP_SUBTREE;
+                }
                 if (!dir.equals(root) && excluded(dir)) { excluded[0]++; return FileVisitResult.SKIP_SUBTREE; }
                 return FileVisitResult.CONTINUE;
             }

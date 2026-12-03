@@ -16,7 +16,8 @@ public final class OutputBatchTest {
     private static void write(Path p,String text)throws IOException{Files.write(p,text.getBytes(StandardCharsets.UTF_8),StandardOpenOption.CREATE_NEW);}
     private static int verify(Path dir){return JaaCli.run(new String[]{"--verify-report",dir.toString()},new PrintWriter(new StringWriter()),new PrintWriter(new StringWriter()));}
     public static void main(String[] args)throws Exception{
-        Path root=Files.createTempDirectory("jaa-export-test").toRealPath();
+        Path suppliedRoot=Files.createTempDirectory("jaa-export-test");
+        Path root=suppliedRoot.toRealPath();
         try{
             Path dir=Files.createDirectory(root.resolve("result"));OutputBatch batch=new OutputBatch(dir);
             check(batch.write("analysis.log",w->write(w.resolve("analysis.log"),"ok")),"first success");
@@ -30,6 +31,14 @@ public final class OutputBatchTest {
             check(!Files.exists(dir.resolve("cancel.json"))&&!batch.failed.contains("cancel.json"),"cancel not an exporter failure");
             try(java.util.stream.Stream<Path> paths=Files.list(dir)){check(paths.count()==2,"no temporary files");}
             Path source=Files.createDirectory(root.resolve("source"));
+            // CI의 Windows TEMP는 8.3 별칭일 수 있다. 검증이 디렉터리 생성보다 먼저 수행되어야 한다.
+            Path nestedOutput=suppliedRoot.resolve("source").resolve("nested").resolve("report");
+            try {
+                OutputDirectory.prepare(source,nestedOutput);
+                throw new AssertionError("output allowed inside analysis input");
+            } catch (IllegalArgumentException expected) {
+                check(Files.notExists(source.resolve("nested")), "overlapping output left input unchanged");
+            }
             Path cancelled=root.resolve("cancelled");
             try(OutputDirectory.Transaction transaction=OutputDirectory.begin(source,cancelled)){
                 Path workspace=transaction.workspace();

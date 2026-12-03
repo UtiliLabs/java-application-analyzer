@@ -1,6 +1,7 @@
 package io.javaapplicationanalyzer.report;
 
 import io.javaapplicationanalyzer.model.RunCancellation;
+import io.javaapplicationanalyzer.model.SourceFile;
 import java.io.IOException;
 import java.nio.file.*;
 import java.nio.file.attribute.BasicFileAttributes;
@@ -18,20 +19,23 @@ public final class OutputDirectory {
      */
     public static Path validate(Path root, Path requested) throws IOException {
         Path target = requested.toAbsolutePath().normalize();
-        if (target.startsWith(root) || root.startsWith(target)) throw new IllegalArgumentException("출력 경로는 입력과 분리해야 합니다.");
-        // 상위 디렉터리의 링크도 거부하여 우회 경로를 줄인다.
         Path cursor = target.getRoot();
-        for(Path component:target) {
-            cursor=cursor.resolve(component);
-            if(Files.isSymbolicLink(cursor)) throw new IllegalArgumentException("출력 경로의 심볼릭 링크는 허용하지 않습니다.");
-            if(Files.exists(cursor,LinkOption.NOFOLLOW_LINKS)) {
-                if(!Files.isDirectory(cursor,LinkOption.NOFOLLOW_LINKS)) throw new IllegalArgumentException("출력 경로가 디렉터리가 아닙니다.");
+        Path existing = cursor;
+        for (Path component : target) {
+            cursor = cursor.resolve(component);
+            try { requireDirectory(cursor); }
+            catch (NoSuchFileException missing) { break; }
+            existing = cursor;
+        }
+        // 기존 조상의 실제 경로에서부터 판정해야 단축 이름을 통해 분석 루트에 새 디렉터리를 만드는 일을 방지한다.
+        Path resolved = SourceFile.checkedRealPath(existing).resolve(existing.relativize(target));
+        requireSeparate(SourceFile.checkedRealPath(root), resolved);
+        if (existing.equals(target)) {
+            try (DirectoryStream<Path> ds = Files.newDirectoryStream(resolved)) {
+                if (ds.iterator().hasNext()) throw new IllegalArgumentException("기존 결과가 있는 출력 경로입니다.");
             }
         }
-        if(Files.exists(target,LinkOption.NOFOLLOW_LINKS)) {
-            try(DirectoryStream<Path> ds=Files.newDirectoryStream(target)) { if(ds.iterator().hasNext()) throw new IllegalArgumentException("기존 결과가 있는 출력 경로입니다."); }
-        }
-        return target;
+        return resolved;
     }
     /** 경로 검사 후 디렉터리를 준비하고 실제 경로가 입력과 겹치지 않는지 재검사한다. */
     public static Path prepare(Path root, Path requested) throws IOException {
@@ -39,12 +43,30 @@ public final class OutputDirectory {
         Path cursor=target.getRoot();
         for(Path component:target){
             cursor=cursor.resolve(component);
-            if(!Files.exists(cursor,LinkOption.NOFOLLOW_LINKS))try{PrivateOutput.directory(cursor);}
-            catch(FileAlreadyExistsException concurrent){if(!Files.isDirectory(cursor,LinkOption.NOFOLLOW_LINKS))throw concurrent;}
+            try { requireDirectory(cursor); }
+            catch (NoSuchFileException missing) {
+                if (!SourceFile.checkedRealPath(cursor.getParent()).equals(cursor.getParent())) {
+                    throw new IOException("출력 상위 경로 변경 감지");
+                }
+                try { PrivateOutput.directory(cursor); }
+                catch (FileAlreadyExistsException concurrent) { requireDirectory(cursor); }
+            }
         }
-        Path real = target.toRealPath();
-        if(real.startsWith(root)||root.startsWith(real)) throw new IllegalArgumentException("출력 경로가 입력과 겹칩니다.");
+        Path real = SourceFile.checkedRealPath(target);
+        requireSeparate(SourceFile.checkedRealPath(root), real);
         return real;
+    }
+    /** 디렉터리로 보고되는 Windows 정션과 기타 재분석 지점도 출력 조상에서 거부한다. */
+    private static void requireDirectory(Path cursor) throws IOException {
+        BasicFileAttributes found = attributes(cursor);
+        if (!found.isDirectory() || found.isOther()) {
+            throw new IllegalArgumentException("출력 경로는 링크가 없는 디렉터리여야 합니다.");
+        }
+    }
+    private static void requireSeparate(Path root, Path target) {
+        if (target.startsWith(root) || root.startsWith(target)) {
+            throw new IllegalArgumentException("출력 경로는 입력과 분리해야 합니다.");
+        }
     }
     public static final class CleanupFailure extends IOException {
         private static final long serialVersionUID = 1L;
