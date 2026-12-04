@@ -50,6 +50,16 @@ public final class JavaParserAdapterTest {
         check(parse("record Bad(String name) {} // "+"\\"+"u005c","21",false).tree.getTypeDecls().size()==1,"valid comment escape");
         rejects("record Bad(String name) {} // "+"\\"+"u00xz");
         rejects("class Bad { String s=\"\"\"bad\"\"\"; }");
+        String parenthesis = String.join("", Collections.nCopies(300, "("));
+        check(parse("class Quoted { String value=\"" + parenthesis + "\"; /* " + parenthesis + " */ }","8",true)
+                .tree.getTypeDecls().size()==1, "literal and comment delimiters do not consume depth");
+        String opens = String.join("", Collections.nCopies(300, "\\" + "u0028"));
+        try {
+            parse("class Deep { int f(){return " + opens + "1" + String.join("",Collections.nCopies(300,")")) + ";} }","8",true);
+            throw new AssertionError("unbounded nested parser call");
+        } catch (IOException expected) {
+            check("AST depth limit".equals(expected.getMessage()), "Unicode-translated depth rejected before parsing");
+        }
         String patterns="sealed interface Shape permits Square {} final class Square implements Shape { String format(Object value){return switch(value){case String s -> s;case Integer i -> i.toString();default -> \"other\";};} }";
         JavaAstParser.Parsed patternTree=parse(patterns,"8",true);
         check(patternTree.tree.getTypeDecls().size()==2,"Java21 pattern switch and sealed parsed");

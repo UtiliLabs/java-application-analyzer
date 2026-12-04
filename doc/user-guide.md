@@ -156,12 +156,14 @@ report:
 | 2 | 입력·옵션·출력 경로 오류 | 올바른 옵션, 새 경로, 접근 권한 확인 |
 | 3 | 부분 분석 또는 일부 산출물 게시 실패 | 진단과 미해결 항목, manifest의 산출물별 상태 확인 |
 | 5 | 완전 분석 범위의 명시 정책 실패 (단순 HostnameVerifier 확인 결함으로 실제 검증) | 정책 및 진단 확인 |
-| 4 | 치명적인 탐색·출력 오류 | 권한·공간·JDK 확인, 새 경로 재시도 |
+| 4 | 내부 오류 또는 치명적인 탐색·출력 오류 | 오류 코드와 실패 단계 확인, 필요한 권한·공간·JDK 점검 |
 | 130 | 완료 표식 게시 전 Ctrl+C 또는 협력적 취소 | 실행이 끝난 뒤 새 경로에서 재시도 |
 
 정상 취소는 이번 실행이 소유한 임시 파일을 정리합니다. `JAA_OUTPUT_CLEANUP`이 표시되면 출력 경로의 잔여물을 확인하고 새 경로에서 재실행하세요. 운영체제가 JVM 정리 시간을 주지 않는 강제 종료에서는 임시 파일이 남을 수 있습니다. 새 산출물은 파일시스템이 지원하는 소유자 전용 권한으로 생성하며, 지원 여부는 권한 진단으로 확인할 수 있습니다.
 
-`JAVA_PARSE`는 소스 구문 오류/지원되지 않는 문법, `SQL_XML_PARTIAL`은 안전 XML 제한/파싱 실패, `JAVA_FLOW_COVERAGE`, `JAVA_DECLARATION_COVERAGE`, `JAVA_INITIALIZER_COVERAGE`, `JAVA_UNIT_COVERAGE`는 파일·선언·본문의 미해결 범위, `INPUT_SEMANTICS_UNRESOLVED`는 의미 분석 근거가 없는 입력을 나타냅니다. 대상 원본을 임의 변경하거나 보안 제한을 해제하지 않습니다.
+`JAA_FATAL`은 내부 오류가 발생한 단계와 함께 표시됩니다. 해당 실행에 완료 manifest가 없으면 그 결과를 사용하지 마세요. 오류를 전달할 때는 코드, 단계, 버전 및 민감정보를 제거한 재현 조건을 사용하세요.
+
+`JAVA_PARSE`는 소스 구문 오류/파싱 제한, `SQL_XML_PARTIAL`은 안전 XML 제한/파싱 실패, `JAVA_FLOW_COVERAGE`, `JAVA_DECLARATION_COVERAGE`, `JAVA_INITIALIZER_COVERAGE`, `JAVA_UNIT_COVERAGE`는 파일·선언·본문의 미해결 범위, `INPUT_SEMANTICS_UNRESOLVED`는 의미 분석 근거가 없는 입력을 나타냅니다. `CONFIG_ENDPOINT_UNRESOLVED`는 대상 애플리케이션 설정에서 포트나 컨텍스트 경로를 확정할 수 없는 선언을 가리킵니다. 확인된 다른 선언은 계속 분석합니다.
 
 ## 6. 보호정보와 로컬 명세
 

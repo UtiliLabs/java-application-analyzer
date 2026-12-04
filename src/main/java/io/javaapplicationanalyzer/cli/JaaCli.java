@@ -17,8 +17,7 @@ public final class JaaCli {
     private JaaCli() { }
     /** 콘솔과 입력 인코딩을 분리하고 종료 코드를 운영체제에 전달한다. */
     public static void main(String[] args) {
-        try { System.exit(RunCancellation.runCli(() -> ConsoleOutput.run(args,JaaCli::run))); }
-        catch(RuntimeException e) { System.err.println("JAA_FATAL"); System.exit(4); }
+        Launcher.main(args);
     }
     /**
      * JVM 종료 없이 CLI를 수행한다. 테스트에서 동일한 실행 경로를 검증할 수 있다.
@@ -29,6 +28,10 @@ public final class JaaCli {
      * @return 0 도움말/정상 미리보기, 2 입력 오류, 3 부분 분석, 4 치명적 오류, 130 협력적 취소
      */
     public static int run(String[] args,PrintWriter out,PrintWriter err) {
+        return Launcher.run(args,out,err);
+    }
+
+    static int execute(String[] args,PrintWriter out,PrintWriter err) {
         // 짧은 옵션을 정규화한 뒤 기존 검증 경로를 공유한다. 값은 변경하지 않는다.
         try { args=CliOptions.normalize(args); }
         catch(IllegalArgumentException e){err.println("JAA_INPUT: "+e.getMessage()+" --help 참조.");return 2;}
@@ -79,11 +82,12 @@ public final class JaaCli {
             settings=Settings.load(root,opts);plan=settings.output;
             baseUrl=settings.baseUrl.isEmpty()?null:settings.baseUrl; if(baseUrl!=null)io.javaapplicationanalyzer.request.RequestSample.buildUrl(baseUrl,"/",Collections.emptyMap(),Collections.emptyMap());
         } catch(Settings.PolicyLockError e){err.println("JAA_POLICY_LOCK_CONFLICT: 조직 잠금 규칙은 하위 설정에서 비활성화·위험도 하향·예외 처리할 수 없습니다. 전역·루트·명시 설정의 충돌을 수정하세요.");return 2;} catch(Yaml.YamlError e){err.println("JAA_CONFIG: "+e.code()+" at "+e.line()+":"+e.column());return 2;} catch(IllegalArgumentException | IOException | SecurityException e) { err.println("JAA_INPUT: "+(e instanceof IllegalArgumentException?"입력/옵션/출력 경로를 확인하세요. --help 참조.":"입력 경로 접근 실패.")); return 2; }
-        try (AnalysisProgress progress = new AnalysisProgress(out, dry ? 1 : 7)) {
+        AnalysisProgress progress = new AnalysisProgress(out, dry ? 1 : 7);
+        try (AnalysisProgress active = progress) {
             RunCancellation.check();
-            progress.start("파일 탐색");
+            active.start("파일 탐색");
             Inventory inventory=new SourceScanner().scan(root,settings);
-            RunCancellation.check();progress.complete("파일 탐색", "발견 " + inventory.files.size() + " / 진단 " + inventory.diagnostics.size());
+            RunCancellation.check();active.complete("파일 탐색", "발견 " + inventory.files.size() + " / 진단 " + inventory.diagnostics.size());
             out.println(settings.summary());out.println("발견 파일: "+inventory.files.size()+" / 제외 항목: "+inventory.excluded+" / 탐색 진단: "+inventory.diagnostics.size());
             // 미리보기는 본문 파싱·출력 디렉터리 생성 없이 종료한다.
             if(dry) {
@@ -93,22 +97,30 @@ public final class JaaCli {
                 for(Diagnostic d:inventory.diagnostics) out.println(d.code+" "+printable(d.path)+" — "+d.reason);
                 out.println("미리보기 완료: 파일 본문 분석 및 결과물 생성 없음."); return inventory.diagnostics.isEmpty()?0:3;
             }
-            io.javaapplicationanalyzer.analysis.AnalysisSnapshot analysis=AnalysisPipeline.analyzeForPublication(inventory,settings,progress);
+            io.javaapplicationanalyzer.analysis.AnalysisSnapshot analysis=AnalysisPipeline.analyzeForPublication(inventory,settings,active);
             RunCancellation.check();
-            progress.start("산출물 생성 및 게시");
+            active.start("산출물 생성 및 게시");
             try(OutputDirectory.Transaction transaction=OutputDirectory.begin(root,requested)){
                 String permissionNotice=transaction.permissionNotice();
                 if(!permissionNotice.isEmpty())err.println("JAA_OUTPUT_PERMISSIONS: "+permissionNotice);
                 AnalysisOutcome outcome=new AnalysisReporter().write(transaction,analysis,plan,settings,permissionNotice);transaction.commit();
-                progress.complete("산출물 생성 및 게시", outcome==AnalysisOutcome.PARTIAL?"부분 분석 결과":"분석 결과");
+                active.complete("산출물 생성 및 게시", outcome==AnalysisOutcome.PARTIAL?"부분 분석 결과":"분석 결과");
                 out.println((outcome==AnalysisOutcome.PARTIAL?"부분 결과 생성: ":"결과 생성: ")+printable(transaction.target().toString()));
                 out.println((outcome==AnalysisOutcome.PARTIAL?"미해결 분석 범위 또는 산출물 실패가 있습니다. manifest와 진단을 확인하세요.":outcome==AnalysisOutcome.POLICY_FAILED?"위험도 정책 기준 위반.":"설정된 분석 범위 처리 완료.")+" 종료 코드 "+outcome.exitCode+".");return outcome.exitCode;
             }
-        } catch(java.util.concurrent.CancellationException e) { err.println("JAA_CANCELLED: 분석 취소. 완료 표식이 없는 결과는 사용하지 마세요."); reportCleanup(e,err); return 130; }
-        catch(IllegalArgumentException | FileAlreadyExistsException e) { err.println("JAA_OUTPUT: 출력 경로 또는 입력 조건을 확인하세요. 기존 결과는 덮어쓰지 않습니다."); return 2; }
-        catch(IOException | SecurityException e) { reportCleanup(e,err); if(RunCancellation.cancelled()){err.println("JAA_CANCELLED: 분석 취소.");return 130;} err.println("JAA_IO: 탐색/출력 실패. 권한과 디스크 공간을 확인하세요. 부분 파일이 있을 수 있습니다."); return 4; }
+        } catch(OutputDirectory.InvalidOutputPath | FileAlreadyExistsException e) {
+            reportCleanup(e,err);
+            if (RunCancellation.cancelled()) { err.println("JAA_CANCELLED: 분석 취소."); return 130; }
+            err.println("JAA_OUTPUT: 출력 경로 또는 입력 조건을 확인하세요. 기존 결과는 덮어쓰지 않습니다.");
+            return 2;
+        } catch(IOException | SecurityException e) {
+            reportCleanup(e,err);
+            if(RunCancellation.cancelled()){err.println("JAA_CANCELLED: 분석 취소.");return 130;}
+            err.println("JAA_IO: 탐색/출력 실패 / 단계 " + progress.lastStarted() + ". 권한과 디스크 공간을 확인하세요.");
+            return 4;
+        } catch(RuntimeException e) { return Launcher.failure(e, progress.lastStarted(), err); }
     }
-    private static void reportCleanup(Throwable error,PrintWriter err) {
+    static void reportCleanup(Throwable error,PrintWriter err) {
         if(error instanceof OutputDirectory.CleanupFailure)err.println("JAA_OUTPUT_CLEANUP: "+error.getMessage()+" 출력 경로의 잔여물을 확인하고 새 경로로 재실행하세요.");
         for(Throwable suppressed:error.getSuppressed())reportCleanup(suppressed,err);
     }

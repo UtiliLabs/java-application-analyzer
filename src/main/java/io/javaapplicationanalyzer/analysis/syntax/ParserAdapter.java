@@ -17,6 +17,7 @@ import java.util.concurrent.CancellationException;
 
 /** Maps parser nodes, never regenerated Java source, to the existing semantic engine's syntax boundary. */
 public final class ParserAdapter {
+    private static final int MAX_AST_DEPTH = 256;
     private final List<Integer> starts=new ArrayList<>();
     private final String source;
     private int count, depth;
@@ -24,12 +25,50 @@ public final class ParserAdapter {
     public static CompilationUnitTree parse(String source)throws IOException{
         if(Thread.currentThread().isInterrupted())throw new CancellationException();
         validateUnicodeEscapes(source);
+        checkDelimiterDepth(source);
         ParserConfiguration config=new ParserConfiguration().setLanguageLevel(ParserConfiguration.LanguageLevel.JAVA_21).setPreprocessUnicodeEscapes(true).setTabSize(1);
         ParseResult<CompilationUnit> result=new JavaParser(config).parse(source);
         CompilationUnit unit=result.getResult().orElseThrow(()->new IOException("syntax"));
         if(!result.isSuccessful()&&!validLambdaParameterLocations(unit,result.getProblems()))throw new IOException("syntax");
         ParserAdapter adapter=new ParserAdapter(source);
         try{return (CompilationUnitTree)adapter.convert(unit);}catch(IllegalArgumentException e){throw new IOException("syntax or limit",e); }
+    }
+
+    /** 기존 AST 깊이 상한을 넘는 괄호 중첩은 파서의 재귀 진입 전에 거부한다. */
+    private static void checkDelimiterDepth(String source) throws IOException {
+        int potential = 0;
+        for (int i = 0; i < source.length() && potential <= MAX_AST_DEPTH; i++) {
+            char ch = source.charAt(i);
+            // 유니코드 이스케이프가 괄호로 번역될 수 있으므로 실제 토큰을 확인한다.
+            if (ch == '\\' && i + 1 < source.length() && source.charAt(i + 1) == 'u') {
+                potential = MAX_AST_DEPTH + 1;
+            } else if (ch == '(' || ch == '[' || ch == '{') potential++;
+        }
+        if (potential <= MAX_AST_DEPTH) return;
+        try (Provider input = new UnicodeEscapeProcessingProvider(Providers.provider(source))) {
+            GeneratedJavaParserTokenManager lexer = new GeneratedJavaParserTokenManager(new SimpleCharStream(input));
+            lexer.setStoreTokens(false);
+            int depth = 0, tokens = 0;
+            for (Token token = lexer.getNextToken(); token.kind != GeneratedJavaParserConstants.EOF; token = lexer.getNextToken()) {
+                if ((++tokens & 1023) == 0 && Thread.currentThread().isInterrupted()) throw new CancellationException();
+                switch (token.kind) {
+                    case GeneratedJavaParserConstants.LPAREN:
+                    case GeneratedJavaParserConstants.LBRACE:
+                    case GeneratedJavaParserConstants.LBRACKET:
+                        if (++depth > MAX_AST_DEPTH) throw new IOException("AST depth limit");
+                        break;
+                    case GeneratedJavaParserConstants.RPAREN:
+                    case GeneratedJavaParserConstants.RBRACE:
+                    case GeneratedJavaParserConstants.RBRACKET:
+                        if (depth > 0) depth--;
+                        break;
+                    default:
+                        break;
+                }
+            }
+        } catch (TokenMgrException ex) {
+            throw new IOException("Java lexical input",ex);
+        }
     }
     /** JavaParser 3.27.1은 일부 초기화식에서 람다 매개변수보다 바깥 변수 선언을 먼저 검사한다.
      * 해당 진단의 토큰이 합법적인 람다 매개변수 타입과 일치하는 경우만 허용한다. */
@@ -102,7 +141,7 @@ public final class ParserAdapter {
     private Tree param(Parameter p,boolean recordField){Tree type=p.getType().isUnknownType()||p.getType().isVarType()?null:convert(p.getType());if(p.isVarArgs())type=make(ArrayTypeTree.class,Kind.ARRAY_TYPE,p,type+"[]","getType",type);return node(VariableTree.class,Kind.VARIABLE,p,"getModifiers",mods(p,recordField),"getType",type,"getName",p.getNameAsString(),"getInitializer",null,"isVarArgs",p.isVarArgs(),"isRecordComponent",recordField);}
     private ExpressionStatementTree expressionStatement(Expression e){return make(ExpressionStatementTree.class,Kind.EXPRESSION_STATEMENT,e,print(e)+";","getExpression",convert(e));}
     private List<Tree> exprStatements(Iterable<? extends Expression> es){List<Tree> r=new ArrayList<>();for(Expression e:es)if(e instanceof VariableDeclarationExpr)r.addAll(expand(e));else r.add(expressionStatement(e));return r;}
-    private Tree convert(Node n){if(n==null)return null;if(++depth>256)throw new IllegalArgumentException("AST depth");try{return map(n);}finally{depth--;}}
+    private Tree convert(Node n){if(n==null)return null;if(++depth>MAX_AST_DEPTH)throw new IllegalArgumentException("AST depth");try{return map(n);}finally{depth--;}}
     private Tree map(Node n){
         if(n instanceof CompilationUnit){CompilationUnit c=(CompilationUnit)n;return node(CompilationUnitTree.class,Kind.COMPILATION_UNIT,n,"getPackageName",c.getPackageDeclaration().map(p->name(p,p.getNameAsString())).orElse(null),"getImports",list(c.getImports()),"getTypeDecls",list(c.getTypes()),"module",opt(c.getModule()),"packageAnnotations",c.getPackageDeclaration().isPresent()?list(c.getPackageDeclaration().get().getAnnotations()):Collections.emptyList());}
         if(n instanceof ImportDeclaration){ImportDeclaration i=(ImportDeclaration)n;return node(ImportTree.class,Kind.IMPORT,n,"isStatic",i.isStatic(),"getQualifiedIdentifier",name(n,i.getNameAsString()+(i.isAsterisk()?".*":"")));}

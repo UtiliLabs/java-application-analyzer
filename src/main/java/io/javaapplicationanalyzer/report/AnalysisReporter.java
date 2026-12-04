@@ -37,7 +37,9 @@ public final class AnalysisReporter {
     private AnalysisOutcome write(Path dir,AnalysisSnapshot prepared,OutputPlan plan,Settings settings,String permissionNotice,OutputDirectory.Transaction transaction)throws IOException {
         if(!prepared.settingsSha256.equals(settings.fingerprint()))throw new IllegalArgumentException("Snapshot settings mismatch");
         OutputBatch batch=new OutputBatch(dir,transaction);
-        List<Row> all=prepared.projectRows();List<Diagnostic> ds=new ArrayList<>(prepared.diagnostics);Row project=all.stream().filter(row->row.get("ENTRY_ID").equals("PROJECT")).findFirst().get();
+        List<Row> all=prepared.projectRows();List<Diagnostic> ds=new ArrayList<>(prepared.diagnostics);
+        Row project=all.stream().filter(row->row.get("ENTRY_ID").equals("PROJECT")).findFirst()
+                .orElseThrow(() -> new IllegalStateException("Missing project report record"));
         if(!permissionNotice.isEmpty())ds.add(new Diagnostic("JAA_OUTPUT_PERMISSIONS","",Confidence.CONFIRMED,
                 permissionNotice,"공유가 제한된 출력 디렉터리와 파일시스템을 사용하세요."));
         AnalysisOutcome analysisOutcome=prepared.outcome;
@@ -63,12 +65,15 @@ public final class AnalysisReporter {
         Map<String,Object> analysisCoverage=new LinkedHashMap<>(prepared.coverage);
         analysisCoverage.put("sourceSets",sourceSets(prepared,all,requestStatuses,settings.includeTests));
         ImpactIndex.Result impact=prepared.impact;String notice=lang.notice(prepared.notice);
-        Map<String,List<String[]>> detailSchema=plan.formats.contains("xlsx")||plan.formats.contains("json")?detailSchema():Collections.emptyMap();
+        boolean xlsx = plan.formats.contains("xlsx");
+        boolean html = plan.formats.contains("html");
+        List<String[]> master = xlsx || html ? schema("report-master-columns.tsv", 5) : Collections.emptyList();
+        Map<String,List<String[]>> detailSchema=xlsx||plan.formats.contains("json")?detailSchema():Collections.emptyMap();
         Map<String,List<DetailProjection.Detail>> detailed=new LinkedHashMap<>();
         for(Map.Entry<String,List<String[]>> sheet:detailSchema.entrySet()){List<DetailProjection.Detail> entries=new ArrayList<>();for(Row row:all)entries.addAll(DetailProjection.project(row,sheet.getKey(),sheet.getValue()));detailed.put(sheet.getKey(),entries);}
-        Map<String,Object> physicalSheets=plan.formats.contains("xlsx")?writeBooks(batch,all,plan,detailSchema,detailed,notice,lang):Collections.emptyMap();
+        Map<String,Object> physicalSheets=xlsx?writeBooks(batch,all,plan,master,detailSchema,detailed,notice,lang):Collections.emptyMap();
         if(plan.formats.contains("openapi")){batch.write("openapi.json",w->json(w.resolve("openapi.json"),OpenApiSamples.build(all,lang)));}
-        if(plan.formats.contains("html")){batch.write("index.html",w->HtmlReport.write(w.resolve("index.html"),all,schema("report-master-columns.tsv"),notice,lang));}
+        if(html){batch.write("index.html",w->HtmlReport.write(w.resolve("index.html"),all,master,notice,lang));}
         if(plan.formats.contains("json")){
         List<Object> data=new ArrayList<>();for(Row r:all){Map<String,Object> contributions=new LinkedHashMap<>();for(String key:r.cells.keySet())contributions.put(key,r.items(key));Map<String,Object> record=object("sheet",r.sheet,"fields",new LinkedHashMap<>(r.cells),"items",contributions,"facts",semanticFacts(r),"sourceSet",r.sourceScope.name());if(requestStatuses.containsKey(r.get("ENTRY_ID")))record.put("requestStatus",requestStatuses.get(r.get("ENTRY_ID")).name());if(lang.english()){Map<String,String> display=new LinkedHashMap<>();for(String key:r.cells.keySet())display.put(key,lang.row(r,key));record.put("displayFields",display);record.put("sheetDisplay",lang.text(r.sheet));}data.add(record);}
         List<Object> detailData=new ArrayList<>();for(List<DetailProjection.Detail> list:detailed.values())for(DetailProjection.Detail detail:list){Map<String,Object> record=detail.json();if(lang.english()){record.put("displayCells",lang.details(detail));record.put("sheetDisplay",lang.text(detail.sheet));}detailData.add(record);}
@@ -84,7 +89,13 @@ public final class AnalysisReporter {
             batch.write("postman_environment.json",w->json(w.resolve("postman_environment.json"),pm.environment));
         }
         // 미해결 요청은 파일 및 Excel의 호출 준비 상태에서 보존한다.
-        List<Object> omitted=new ArrayList<>();for(Row r:all)if(Arrays.asList("API","SPEC_ONLY").contains(r.get("ROW_TYPE"))&&r.get("POSTMAN_ID").isEmpty())omitted.add(object("apiId",r.get("API_ID"),"entryId",r.get("ENTRY_ID"),"sourceSet",r.sourceScope.name(),"rowType",r.get("ROW_TYPE"),"requestStatus",requestStatuses.get(r.get("ENTRY_ID")).name(),"reason",lang.row(r,"CALL_READY")));
+        List<Object> omitted=new ArrayList<>();
+        for (Row r : all) if (Arrays.asList("API","SPEC_ONLY").contains(r.get("ROW_TYPE")) && r.get("POSTMAN_ID").isEmpty()) {
+            RequestStatus requestStatus = requestStatuses.get(r.get("ENTRY_ID"));
+            if (requestStatus == null) throw new IllegalStateException("Missing request generation status");
+            omitted.add(object("apiId",r.get("API_ID"),"entryId",r.get("ENTRY_ID"),"sourceSet",r.sourceScope.name(),
+                    "rowType",r.get("ROW_TYPE"),"requestStatus",requestStatus.name(),"reason",lang.row(r,"CALL_READY")));
+        }
         if(plan.formats.contains("postman")){batch.write("postman-unresolved.json",w->json(w.resolve("postman-unresolved.json"),omitted));}
         List<Object> diagnostics=new ArrayList<>();for(Diagnostic d:ds)diagnostics.add(object("code",d.code,"path",d.path,"confidence",d.confidence.name(),"reason",lang.text(d.reason),"action",lang.text(d.action)));batch.write("diagnostics.json",w->json(w.resolve("diagnostics.json"),diagnostics));
         batch.write("analysis.log",w->PrivateOutput.text(w.resolve("analysis.log"),String.join(System.lineSeparator(),Arrays.asList(
@@ -225,12 +236,27 @@ public final class AnalysisReporter {
         return result;
     }
     /** 고정 컬럼 계약은 공개 가능한 런타임 스키마 자원에서 읽는다. 비공개 정본은 포함하지 않는다. */
-    private static List<String[]> schema(String name)throws IOException{List<String[]> rows=new ArrayList<>();try(InputStream in=AnalysisReporter.class.getResourceAsStream("/jaa/"+name)){if(in==null)throw new IOException("보고서 스키마 누락");try(BufferedReader br=new BufferedReader(new InputStreamReader(in,StandardCharsets.UTF_8))){br.readLine();String s;while((s=br.readLine())!=null)rows.add(s.split("\t",-1));}}return rows;}
+    private static List<String[]> schema(String name, int columns)throws IOException {
+        List<String[]> rows = new ArrayList<>();
+        InputStream input = AnalysisReporter.class.getResourceAsStream("/jaa/" + name);
+        if (input == null) throw new IllegalStateException("Missing report schema");
+        try (BufferedReader reader = new BufferedReader(new InputStreamReader(input,StandardCharsets.UTF_8))) {
+            reader.readLine();
+            String line;
+            while ((line = reader.readLine()) != null) {
+                String[] fields = line.split("\t",-1);
+                if (fields.length != columns) throw new IllegalStateException("Invalid report schema column count");
+                rows.add(fields);
+            }
+        }
+        if (rows.isEmpty()) throw new IllegalStateException("Empty report schema");
+        return rows;
+    }
     /** 정본의 시트별 대응 스키마를 순서대로 로드한다. */
-    private static Map<String,List<String[]>> detailSchema()throws IOException{Map<String,List<String[]>> out=new LinkedHashMap<>();for(String[] row:schema("report-detail-mapping.tsv"))out.computeIfAbsent(row[0],k->new ArrayList<>()).add(row);return out;}
+    private static Map<String,List<String[]>> detailSchema()throws IOException{Map<String,List<String[]>> out=new LinkedHashMap<>();for(String[] row:schema("report-detail-mapping.tsv",4))out.computeIfAbsent(row[0],k->new ArrayList<>()).add(row);return out;}
     /** 하나의 모델에서 통합 보고서와 다섯 상세 시트를 출력한다. */
-    private static Map<String,Object> writeBooks(OutputBatch batch,List<Row> rows,OutputPlan plan,Map<String,List<String[]>> sheets,Map<String,List<DetailProjection.Detail>> detailed,String notice,ReportLanguage lang)throws IOException{
-        List<String[]> master=schema("report-master-columns.tsv");Set<String> allowed=new HashSet<>();for(String[] s:master)allowed.add(s[2]);for(Row r:rows)for(String key:r.cells.keySet())if(!allowed.contains(key))throw new IOException("정의되지 않은 보고서 키");
+    private static Map<String,Object> writeBooks(OutputBatch batch,List<Row> rows,OutputPlan plan,List<String[]> master,Map<String,List<String[]>> sheets,Map<String,List<DetailProjection.Detail>> detailed,String notice,ReportLanguage lang)throws IOException{
+        Set<String> allowed=new HashSet<>();for(String[] s:master)allowed.add(s[2]);for(Row r:rows)for(String key:r.cells.keySet())if(!allowed.contains(key))throw new IllegalStateException("Unknown report key");
         Set<String> visible=new HashSet<>(Arrays.asList("NAME_KO","METHOD","PATH","CATEGORY","PRIORITY","MAX_SEVERITY",
                 "FINDING_COUNT","SUSPECT_COUNT","CONFIDENCE","MANUAL_YN","OWNER","REVIEW_STATUS","REVIEW_NOTE"));
         List<XlsxWriter.Column> cols=new ArrayList<>();List<String> keys=new ArrayList<>();

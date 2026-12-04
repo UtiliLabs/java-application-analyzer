@@ -74,6 +74,7 @@ public final class ImpactIndex {
             SemanticEntry row=item.getValue();
             for(RelationIndex.Edge edge:index.outgoing(item.getKey())){
                 Target target=targets.get(edge.to);String proof=evidence.get(edge.evidenceId);
+                if (target == null || proof == null) throw new IllegalStateException("Missing relation target or evidence");
                 String text="관계 "+edge.kind+" / "+edge.to+" / "+target.label+" / "+edge.confidence+" / "+edge.evidenceId+" / "+proof;
                 if(!row.items("CONTEXT").contains(text))row.add("CONTEXT",text);
                 forward.add(Json.object("from",edge.from,"to",edge.to,"kind",edge.kind,"confidence",edge.confidence.name(),"evidenceId",edge.evidenceId,"evidence",proof,"targetLabel",target.label));
@@ -82,7 +83,9 @@ public final class ImpactIndex {
         for(Target target:targets.values()){
             Set<String> apiIds=new TreeSet<>(),entryIds=new TreeSet<>();
             for(RelationIndex.Edge edge:index.incoming(target.id)){
-                SemanticEntry row=entries.get(edge.from);entryIds.add(edge.from);if(!row.get("API_ID").isEmpty())apiIds.add(row.get("API_ID"));
+                SemanticEntry row=entries.get(edge.from);
+                if (row == null) throw new IllegalStateException("Missing relation origin");
+                entryIds.add(edge.from);if(!row.get("API_ID").isEmpty())apiIds.add(row.get("API_ID"));
             }
             reverse.add(Json.object("targetId",target.id,"kind",target.kind,"label",target.label,"apiIds",apiIds,"entryIds",entryIds,"apiCount",apiIds.size(),"entryCount",entryIds.size(),"status","STATIC_RELATIONS_ONLY"));
         }

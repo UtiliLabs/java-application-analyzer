@@ -49,6 +49,7 @@ public final class EngineScopeTest {
             check(wildcard.expectedSites==1&&wildcard.unresolvedSites==1&&wildcard.coverage==RuleEvaluationFact.Coverage.INCOMPLETE,"wildcard with unresolved value");
             check(wildcard.outcomes.contains(RuleEvaluationFact.Outcome.SUSPECTED),"known wildcard evidence retained");
             Files.delete(root.resolve("application.properties"));
+            verifyConfigurationShapes(root);
             write(root,"Api.java","import org.springframework.web.bind.annotation.*;import org.slf4j.Logger;@RestController class Api{Logger log;static class Box{public String value;}String read(Box b){return b.value;}@GetMapping(\"/reuse\") void reuse(@RequestParam String phoneNo){Box b=new Box();b.value=phoneNo;log.info(read(b));\nlog.info(read(b));\nb.value=null;\nlog.info(read(b));}}");
             JavaSourceAnalyzer analyzer=new JavaSourceAnalyzer(Settings.defaults());
             JavaSourceAnalyzer.Result analyzed=analyzer.analyze(new SourceScanner().scan(root),null);
@@ -124,5 +125,34 @@ public final class EngineScopeTest {
             check(rule(standard,"FILE_UPLOAD").findingIds.isEmpty()&&rule(standard,"FILE_UPLOAD").expectedSites==null,"generic receiver does not resolve imported standard type");
             System.out.println("Engine scope checks: "+checks+" passed");
         }finally{try(java.util.stream.Stream<Path> stream=Files.walk(root)){for(Path file:stream.sorted(Comparator.reverseOrder()).toArray(Path[]::new))Files.deleteIfExists(file);}}
+    }
+
+    private static void verifyConfigurationShapes(Path root)throws Exception {
+        write(root,"application.yml","ordinary:\n  strings: [alpha, beta]\n  numbers: [1, 2]\n"
+                +"  nil: null\n  tilde: ~\n  empty:\n  emptyList: []\n  emptyMap: {}\n"
+                +"  child:\n    values: [sample, 1, false, null]\n"
+                +"debug:\n  setting: true\nserver:\n  port: [8080, 8081]\n"
+                +"  servlet:\n    context-path:\n      base: '/invalid'\n"
+                +"management:\n  endpoints:\n    web:\n      exposure:\n        include: ['*', '${EXTRA}', 7]\n");
+        write(root,"application-local.yml","server:\n  port:\n    fallback: 8080\n  context-path: '${APP_PATH}'\n");
+        write(root,"application-dev.yml","server:\n  port: 65536\n  context-path: wrong\n");
+        write(root,"application-prod.yml","server:\n  port: 443.0\n  context-path: []\n");
+        write(root,"application.properties","server.port=8443\nserver.servlet.context-path=/app\ndebug=true\n");
+        List<Diagnostic> diagnostics=new ArrayList<>();
+        ConfigRiskAnalyzer.Scan config=new ConfigRiskAnalyzer(Settings.defaults()).scanSemantic(new SourceScanner().scan(root),diagnostics);
+        check(diagnostics.size()==8&&diagnostics.stream().allMatch(d->d.code.equals("CONFIG_ENDPOINT_UNRESOLVED")),
+                "supported YAML parsed; only ambiguous endpoint declarations diagnosed");
+        check(config.coverage.state==AnalysisCoverage.State.PARTIAL,"unresolved declarations reconcile to partial coverage");
+        for(String path:Arrays.asList("application.yml","application-local.yml","application-dev.yml","application-prod.yml")){
+            List<String> endpoints=config.endpoints.get(path);
+            check(endpoints.size()==2&&endpoints.stream().allMatch(e->e.contains("=미확정")),"typed endpoint failure evidence "+path);
+        }
+        check(config.endpoints.get("application.properties").get(0).contains("server.port=8443"),"properties port retained");
+        check(config.endpoints.get("application.properties").get(1).contains("context-path=/app"),"properties context path retained");
+        check(config.sites.stream().anyMatch(s->s.ruleId.equals("CONFIG_DEBUG")&&s.state==RuleSiteFact.State.UNRESOLVED),"object debug unresolved");
+        check(config.sites.stream().anyMatch(s->s.ruleId.equals("CONFIG_DEBUG")&&s.state==RuleSiteFact.State.EVALUATED),"scalar debug evaluated");
+        check(config.sites.stream().anyMatch(s->s.ruleId.equals("CONFIG_ACTUATOR")&&s.state==RuleSiteFact.State.UNRESOLVED)
+                &&config.entries.stream().anyMatch(e->e.issueRule.equals("CONFIG_ACTUATOR")),"mixed actuator list retains wildcard and unresolved evidence");
+        for(String name:config.endpoints.keySet())Files.delete(root.resolve(name));
     }
 }

@@ -58,7 +58,10 @@ public final class AnalysisPipeline {
         sqlRows.addAll(sourceResult.sqlRows);
         sourceResult.diagnostics.addAll(ddlDiagnostics);sourceResult.rows.addAll(ddlRows);ddl.enrichSemantic(sqlRows);
         Map<String,RuleScopeProof> xmlProofs=sqlAnalyzer.xmlRuleProofs(inventory);
-        boolean sqlScopeComplete=sourceResult.ruleScopeProofs.get(SqlRuleCoverage.UNBOUNDED).enumerationComplete&&xmlProofs.get(SqlRuleCoverage.UNBOUNDED).enumerationComplete;
+        RuleScopeProof javaSqlProof = sourceResult.ruleScopeProofs.get(SqlRuleCoverage.UNBOUNDED);
+        RuleScopeProof xmlSqlProof = xmlProofs.get(SqlRuleCoverage.UNBOUNDED);
+        if (javaSqlProof == null || xmlSqlProof == null) throw new IllegalStateException("Missing SQL rule scope proof");
+        boolean sqlScopeComplete = javaSqlProof.enumerationComplete && xmlSqlProof.enumerationComplete;
         sqlAnalyzer.linkSemantic(sourceResult.rows,sqlRows,sourceResult.objectAccessCoverage,sqlScopeComplete);sourceResult.rows.addAll(sqlRows);
         RuleScopeProof storageProof=sqlAnalyzer.storageCoverage(sqlRows,sqlScopeComplete);
         for(SemanticEntry row:sqlRows)sourceResult.diagnostics.addAll(row.analysisDiagnostics);

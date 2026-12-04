@@ -76,7 +76,33 @@ public final class SpecAnalyzer {
         compareSources(result,structure);
     }
     /** 명세는 한 번만 읽는다. 인증 의미를 요청 생성 전에 공유한다. */
-    void collect(Inventory inventory,List<Diagnostic> diagnostics,ProjectStructure structure){credentialValues=new RequestCredentials.ValueIndex();allowed.clear();documents.clear();owners.clear();attempted.clear();loadedBytes=0;for(SourceFile file:inventory.files){String name=file.relativePath.toLowerCase(Locale.ROOT);if(name.endsWith(".json")||name.endsWith(".yaml")||name.endsWith(".yml"))allowed.put(file.relativePath,file);}specs.clear();for(SourceFile file:inventory.files){String name=file.path().getFileName().toString().toLowerCase(Locale.ROOT);if(!(name.startsWith("openapi")||name.startsWith("swagger")||name.startsWith("api-docs"))||!(name.endsWith(".json")||name.endsWith(".yaml")||name.endsWith(".yml")))continue;try{Map<String,Object> root=load(file.relativePath);if(!str(root.get("openapi")).matches("3\\.[0-9]+\\.[0-9]+(?:[-.A-Za-z0-9]*)?")&&!str(root.get("swagger")).equals("2.0")){note(diagnostics,file.relativePath,"OpenAPI/Swagger 버전 선언 미확인");continue;}for(Operation op:operations(root,file.relativePath))specs.computeIfAbsent(scopedKey(structure.modulePath(op.file),file.scope,op.method,op.path),k->new ArrayList<>()).add(op);}catch(java.util.concurrent.CancellationException cancelled){throw cancelled;}catch(IOException|RuntimeException|StackOverflowError ex){note(diagnostics,file.relativePath,"로컬 명세 구문·크기·지원 문법 제한");}}
+    void collect(Inventory inventory,List<Diagnostic> diagnostics,ProjectStructure structure) {
+        credentialValues=new RequestCredentials.ValueIndex();
+        allowed.clear();documents.clear();owners.clear();attempted.clear();loadedBytes=0;specs.clear();
+        for (SourceFile file : inventory.files) {
+            String name = file.relativePath.toLowerCase(Locale.ROOT);
+            if (name.endsWith(".json") || name.endsWith(".yaml") || name.endsWith(".yml")) allowed.put(file.relativePath,file);
+        }
+        for (SourceFile file : inventory.files) {
+            if (!allowed.containsKey(file.relativePath)) continue;
+            String name = file.path().getFileName().toString().toLowerCase(Locale.ROOT);
+            if (!(name.startsWith("openapi") || name.startsWith("swagger") || name.startsWith("api-docs"))) continue;
+            RunCancellation.check();
+            try {
+                Map<String,Object> root=load(file.relativePath);
+                if (!str(root.get("openapi")).matches("3\\.[0-9]+\\.[0-9]+(?:[-.A-Za-z0-9]*)?")
+                        && !str(root.get("swagger")).equals("2.0")) {
+                    note(diagnostics,file.relativePath,"OpenAPI/Swagger 버전 선언 미확인");
+                    continue;
+                }
+                for (Operation op : operations(root,file.relativePath)) {
+                    String key = scopedKey(structure.modulePath(op.file),file.scope,op.method,op.path);
+                    specs.computeIfAbsent(key,k->new ArrayList<>()).add(op);
+                }
+            } catch(IOException invalid) {
+                note(diagnostics,file.relativePath,"로컬 명세 구문·크기·지원 문법 제한");
+            }
+        }
     }
     RequestCredentials credentials(String module,SourceFile.Scope scope,String method,String path){
         RequestCredentials credentials=new RequestCredentials(credentialValues);
@@ -301,12 +327,15 @@ public final class SpecAnalyzer {
         row.add("CALL_HEADERS",header+" / 명세 인증용 변수 / 테스트 환경에서 직접 입력");
     }
     /** UTF-8 파일의 실제 읽기량을 제한하며 허용 목록 밖의 접근을 금지한다. */
-    private Object read(SourceFile f)throws IOException{ByteArrayOutputStream b=new ByteArrayOutputStream();try(InputStream in=f.open()){byte[] a=new byte[8192];int n;while((n=in.read(a))!=-1){if(b.size()+n>settings.maxFileBytes||loadedBytes+n>32L*1024*1024)throw new IOException("size");loadedBytes+=n;b.write(a,0,n);}}byte[] raw=b.toByteArray();String text=StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(raw)).toString();if(text.startsWith("\uFEFF"))text=text.substring(1);return text.trim().startsWith("{")?JsonReader.parse(text):Yaml.parse(raw).root();}
-    private List<Operation> operations(Map<String,Object> root,String file){
+    private Object read(SourceFile f)throws IOException{ByteArrayOutputStream b=new ByteArrayOutputStream();try(InputStream in=f.open()){byte[] a=new byte[8192];int n;while((n=in.read(a))!=-1){if(b.size()+n>settings.maxFileBytes||loadedBytes+n>32L*1024*1024)throw new IOException("size");loadedBytes+=n;b.write(a,0,n);}}byte[] raw=b.toByteArray();String text=StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(raw)).toString();if(text.startsWith("\uFEFF"))text=text.substring(1);
+        try {return text.trim().startsWith("{")?JsonReader.parse(text):Yaml.parse(raw).root();}
+        catch(IllegalArgumentException | Yaml.YamlError invalid){throw new IOException("spec syntax",invalid);}
+    }
+    private List<Operation> operations(Map<String,Object> root,String file)throws IOException {
         List<Operation> result=new ArrayList<>();
         for(Map.Entry<String,Object> pathDeclaration:map(root.get("paths")).entrySet()){
             String path=pathDeclaration.getKey();
-            if(result.size()>=10000)throw new IllegalArgumentException("spec limit");
+            if(result.size()>=10000)throw new IOException("spec operation limit");
             if(!safePath(path)){
                 Operation hidden=new Operation("ANY","[보호 또는 미지원 경로: "+StableId.of("PATH",file,Integer.toString(result.size()))+"]",file);
                 hidden.notes.add("명세 경로 형식 또는 비밀값 후보 — 원문 비출력, 실행 요청 미생성");
@@ -317,17 +346,22 @@ public final class SpecAnalyzer {
             Map<String,Object> pathItem=resolve(root,pathDeclaration.getValue(),pathContext,new HashSet<>(),true);
             for(Map.Entry<String,Object> method:pathItem.entrySet()){
                 if(!METHODS.contains(method.getKey()))continue;
-                if(result.size()>=10000)throw new IllegalArgumentException("spec limit");
+                if(result.size()>=10000)throw new IOException("spec operation limit");
                 Operation op=new Operation(method.getKey().toUpperCase(Locale.ROOT),path,file);
                 op.notes.addAll(pathContext.notes);
                 op.requestGaps.addAll(pathContext.requestGaps);
                 Map<String,Object> declaration=map(method.getValue());
+                if (!(method.getValue() instanceof Map)) op.note("명세 작업 선언 미확인", true, RequestGap.CONSTRAINT);
                 op.security=security(root,declaration,op);
                 op.credentials.add(op.security);
                 List<?> tags=list(declaration.get("tags"));
                 parameters(root,pathItem,declaration,op);
-                Map<String,Object> request=resolve(root,declaration.get("requestBody"),op,new HashSet<>(),true);
-                content(root,request,op,"REQ",Boolean.TRUE.equals(request.get("required")));
+                if (declaration.containsKey("requestBody")) {
+                    Map<String,Object> request=resolve(root,declaration.get("requestBody"),op,new HashSet<>(),true);
+                    if (!(request.get("content") instanceof Map) || map(request.get("content")).isEmpty()) {
+                        op.note("요청 본문 매체 선언 미확인", true, RequestGap.CONSTRAINT);
+                    } else content(root,request,op,"REQ",Boolean.TRUE.equals(request.get("required")));
+                }
                 for(Map.Entry<String,Object> response:map(declaration.get("responses")).entrySet()){
                     if(response.getKey().matches("[1-5][0-9]{2}|[1-5]XX|default"))op.status.add(response.getKey());
                     Map<String,Object> schema=resolve(root,response.getValue(),op,new HashSet<>());
@@ -355,8 +389,18 @@ public final class SpecAnalyzer {
 
     private void parameters(Map<String,Object> root,Map<String,Object> pathItem,Map<String,Object> operation,Operation op){
         Map<String,Field> parameters=new LinkedHashMap<>();
+        if (pathItem.containsKey("parameters") && !(pathItem.get("parameters") instanceof List)
+                || operation.containsKey("parameters") && !(operation.get("parameters") instanceof List)) {
+            op.note("명세 파라미터 목록 미확인", true, RequestGap.CONSTRAINT);
+        }
         for(Object group:Arrays.asList(pathItem.get("parameters"),operation.get("parameters")))for(Object raw:list(group)){
             Map<String,Object> param=resolve(root,raw,op,new HashSet<>(),true);
+            if (param.isEmpty()) {
+                if (!(raw instanceof Map) || map(raw).isEmpty()) {
+                    op.note("명세 파라미터 형태 미확인", true, RequestGap.CONSTRAINT);
+                }
+                continue;
+            }
             String name=str(param.get("name")),where=str(param.get("in"));
             boolean required=where.equals("path")||Boolean.TRUE.equals(param.get("required"));
             if(where.equals("body")){
@@ -364,10 +408,13 @@ public final class SpecAnalyzer {
                 continue;
             }
             if(!identifier(name)||!Arrays.asList("query","path","header","cookie","formData").contains(where)){
-                if(!param.isEmpty())op.note("명세 파라미터 이름 또는 위치 미해결 — 원문 비출력",true,RequestGap.CONSTRAINT);
+                op.note("명세 파라미터 이름 또는 위치 미해결 — 원문 비출력",true,RequestGap.CONSTRAINT);
                 continue;
             }
             Map<String,Object> shape=resolve(root,param.get("schema"),op,new HashSet<>(),true);
+            if (shape.isEmpty() && param.containsKey("schema")) {
+                op.note("파라미터 스키마 미확인", true, RequestGap.CONSTRAINT);
+            }
             if(shape.isEmpty())shape=param;
             String type=type(shape);
             if(where.equals("formData")){
@@ -423,9 +470,7 @@ public final class SpecAnalyzer {
                 if(!fragment.isEmpty())for(String part:fragment.substring(1).split("/",-1))selected=pointer(selected,part);
                 resolved=map(selected);
                 if(resolved.isEmpty())op.note("로컬 $ref 대상 미해결",request,RequestGap.REFERENCE);
-            }catch(java.util.concurrent.CancellationException cancelled){
-                throw cancelled;
-            }catch(IOException|RuntimeException ex){
+            }catch(IOException ex){
                 op.note("로컬 $ref 구문·범위·입력 제한으로 미해결",request,RequestGap.REFERENCE);
                 return Collections.emptyMap();
             }
@@ -452,7 +497,11 @@ public final class SpecAnalyzer {
     private void schema(Map<String,Object> root,Object raw,Operation op,String dir,String path,Set<String> active,int depth,boolean required){schema(root,raw,op,dir,"body",path,active,depth,required);}
     private void schema(Map<String,Object> root,Object raw,Operation op,String dir,String location,String path,Set<String> active,int depth,boolean required){
         boolean request=dir.equals("REQ");
-        if(raw==null)return;if(++op.budget.steps>16384||depth>16||op.fields.size()>4096){op.note("명세 필드/깊이 제한",request,RequestGap.CONSTRAINT);return;}
+        if (!(raw instanceof Map) || map(raw).isEmpty()) {
+            op.note("명세 스키마 형태 또는 타입 미확인", request, RequestGap.CONSTRAINT);
+            return;
+        }
+        if(++op.budget.steps>16384||depth>16||op.fields.size()>4096){op.note("명세 필드/깊이 제한",request,RequestGap.CONSTRAINT);return;}
         Set<String> stack=new HashSet<>(active);Map<String,Object> m=resolve(root,raw,op,stack,request);if(m.isEmpty())return;
         if(m.containsKey("additionalProperties"))op.notes.add("가변 스키마 일부 미해석");
         if(dir.equals("REQ")&&Boolean.TRUE.equals(m.get("readOnly"))||dir.equals("RES")&&Boolean.TRUE.equals(m.get("writeOnly")))return;

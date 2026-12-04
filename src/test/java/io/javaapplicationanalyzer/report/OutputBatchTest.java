@@ -51,6 +51,31 @@ public final class OutputBatchTest {
             }catch(CancellationException expected){checks++;}finally{Thread.interrupted();}
             check(!Files.exists(cancelled.resolve(".jaa-staging"))&&!Files.exists(cancelled.resolve("manifest.json")),"cancelled transaction owns nested cleanup");
             check("user file".equals(new String(Files.readAllBytes(cancelled.resolve("unrelated.txt")),StandardCharsets.UTF_8)),"transaction did not remove unrelated file");
+            Path fatalOutput=root.resolve("fatal-output");
+            RuntimeException fatal=new IllegalArgumentException("synthetic exporter failure");
+            try (OutputDirectory.Transaction transaction=OutputDirectory.begin(source,fatalOutput)) {
+                OutputBatch fatalBatch=new OutputBatch(transaction.stage(),transaction);
+                check(fatalBatch.write("diagnostics.json",w->write(w.resolve("diagnostics.json"),"[]")),"earlier staged output prepared");
+                fatalBatch.write("analysis-result.json",w->{
+                    write(w.resolve("analysis-result.json"),"partial");
+                    throw fatal;
+                });
+                throw new AssertionError("fatal exporter was treated as partial success");
+            }catch(IllegalArgumentException actual){check(actual==fatal,"original exporter error preserved");}
+            check(!Files.exists(fatalOutput.resolve(".jaa-staging"))&&!Files.exists(fatalOutput.resolve("manifest.json"))
+                    &&!Files.exists(fatalOutput.resolve("diagnostics.json")),"fatal exporter does not publish any staged results");
+            Path cleanupOutput=root.resolve("cleanup-output");
+            try (OutputDirectory.Transaction transaction=OutputDirectory.begin(source,cleanupOutput)) {
+                new OutputBatch(transaction.stage(),transaction).write("analysis-result.json",w->{
+                    Files.createDirectory(w.resolve("unexpected-subdirectory"));
+                    throw fatal;
+                });
+                throw new AssertionError("failed cleanup was hidden");
+            }catch(IllegalArgumentException actual){
+                check(actual==fatal&&Arrays.stream(actual.getSuppressed()).anyMatch(OutputDirectory.CleanupFailure.class::isInstance),
+                        "cleanup failure is attached to the original error");
+            }
+            check(!Files.exists(cleanupOutput.resolve("manifest.json")),"cleanup failure cannot publish a manifest");
             List<Object> entries=new ArrayList<>();for(Map.Entry<String,String> e:batch.written.entrySet())entries.add(Json.object("name",e.getKey(),"status","WRITTEN","sha256",e.getValue()));
             entries.add(Json.object("name","01-API-Analysis.xlsx","status","FAILED","errorCode","JAA_EXPORT_IO"));
             Path manifest=dir.resolve("manifest.json");try(java.io.Writer w=Files.newBufferedWriter(manifest,StandardCharsets.UTF_8)){Json.write(w,Json.object("status","PARTIAL","exitCode",3,"outputs",entries));}

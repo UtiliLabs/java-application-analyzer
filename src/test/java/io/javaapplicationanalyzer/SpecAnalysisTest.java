@@ -52,10 +52,51 @@ public final class SpecAnalysisTest {
         verifyAlternativesAndIsolation();
         verifyCredentialInputs();
         verifyRequestContracts();
+        verifyMalformedRequestShapes();
         System.out.println("Spec analysis checks: "+checks+" passed");
     }
     @SuppressWarnings("unchecked")
     private static Map<String,Object> object(Object value){return (Map<String,Object>)value;}
+    private static void verifyMalformedRequestShapes()throws Exception {
+        Path temp=Files.createTempDirectory("jaa-spec-shapes-");
+        try {
+            Path src=Files.createDirectory(temp.resolve("input"));
+            put(src.resolve("Api.java"),"import org.springframework.web.bind.annotation.*; @RestController class Api {"
+                    +"@GetMapping(\"/parameters\") String a(){return \"ok\";}"
+                    +"@GetMapping(\"/parameter\") String b(){return \"ok\";}"
+                    +"@GetMapping(\"/content\") String c(){return \"ok\";}"
+                    +"@GetMapping(\"/schema\") String d(){return \"ok\";}"
+                    +"@GetMapping(\"/healthy\") String e(){return \"ok\";} }");
+            put(src.resolve("openapi.json"),"{\"openapi\":\"3.0.3\",\"paths\":{"
+                    +"\"/parameters\":{\"get\":{\"parameters\":null}},"
+                    +"\"/parameter\":{\"get\":{\"parameters\":[null]}},"
+                    +"\"/content\":{\"get\":{\"requestBody\":{\"content\":null}}},"
+                    +"\"/schema\":{\"get\":{\"requestBody\":{\"content\":{\"application/json\":{\"schema\":null}}}}},"
+                    +"\"/healthy\":{\"get\":{\"responses\":{\"200\":{\"content\":{\"application/json\":{\"schema\":null}}}}}}}}");
+            Path out=temp.resolve("reports");
+            int status=JaaCli.run(new String[]{"-s",src.toString(),"-o",out.toString(),"-b","http://localhost:8080","-f","json"},
+                    new PrintWriter(new StringWriter()),new PrintWriter(new StringWriter()));
+            check(status==3,"malformed request schema does not abort reporting");
+            Map<String,Object> report=object(JsonReader.parse(new String(Files.readAllBytes(out.resolve("analysis-result.json")),StandardCharsets.UTF_8)));
+            Map<String,Map<String,Object>> routes=new HashMap<>();
+            for(Object record:(List<?>)report.get("records")){
+                Map<String,Object> row=object(record);
+                Map<String,Object> fields=object(row.get("fields"));
+                if("API".equals(fields.get("ROW_TYPE")))routes.put(fields.get("PATH").toString(),row);
+            }
+            for(String path:Arrays.asList("/parameters","/parameter","/content","/schema")){
+                Map<String,Object> row=routes.get(path);
+                check(row!=null&&!"GENERATED".equals(row.get("requestStatus"))
+                        &&Objects.toString(object(row.get("fields")).get("CURL"),"").isEmpty(),"malformed request blocks executable cURL: "+path);
+            }
+            check(routes.containsKey("/healthy")&&"GENERATED".equals(routes.get("/healthy").get("requestStatus")),
+                    "response-only schema failure does not block a healthy request");
+        } finally {
+            try(java.util.stream.Stream<Path> walk=Files.walk(temp)){
+                for(Path path:walk.sorted(Comparator.reverseOrder()).toArray(Path[]::new))Files.deleteIfExists(path);
+            }
+        }
+    }
     private static void verifyRequestContracts()throws Exception{
         Path temp=Files.createTempDirectory("jaa-request-contracts-");
         try{

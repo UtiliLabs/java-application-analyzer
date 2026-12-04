@@ -87,10 +87,129 @@ public final class RuntimeSmoke {
                         .outText(StandardCharsets.UTF_8).contains("보고서 무결성"), "absolute path verification text");
             }
             require(Arrays.equals(fixture, Files.readAllBytes(file)), "입력 파일 변경");
+            verifyMixedProject(work, jar);
+            verifyFatalReportFailure(work, jar);
             System.out.println("Runtime JAR smoke and console bytes: PASS (" + System.getProperty("java.version") + ")");
         } finally {
             try (Stream<Path> walk = Files.walk(work)) { for (Path p : walk.sorted(Comparator.reverseOrder()).toArray(Path[]::new)) Files.deleteIfExists(p); }
         }
+    }
+    /** 산출물 리소스를 손상시킨 시험용 JAR로 실제 Launcher의 오류·정리 계약을 검증한다. */
+    private static void verifyFatalReportFailure(Path work, Path jar) throws Exception {
+        Path broken = work.resolve("fault-injection.jar");
+        String marker = "SYNTHETIC_BROKEN_REPORT_SCHEMA";
+        scanJarWithInvalidSchema(jar, broken, marker);
+        Result error = jar(work, broken, "injected report schema failure", 4, "--console-encoding", "UTF-8",
+                "-s", "mixed-input", "-o", "fatal-report", "-f", "xlsx,json");
+        String diagnostic = error.errText(StandardCharsets.UTF_8);
+        require(diagnostic.contains("JAA_FATAL") && diagnostic.contains("산출물 생성 및 게시")
+                && !diagnostic.contains(marker) && !diagnostic.contains("\tat "), "sanitized fatal report diagnostic");
+        try (Stream<Path> files = Files.list(work.resolve("fatal-report"))) {
+            require(!files.findAny().isPresent(), "fatal report publishes nothing and cleans staging");
+        }
+    }
+    private static void scanJarWithInvalidSchema(Path jar, Path copy, String marker) throws IOException {
+        try (java.util.zip.ZipFile source = new java.util.zip.ZipFile(jar.toFile());
+             java.util.zip.ZipOutputStream target = new java.util.zip.ZipOutputStream(Files.newOutputStream(copy))) {
+            Enumeration<? extends java.util.zip.ZipEntry> entries = source.entries();
+            byte[] buffer = new byte[8192];
+            while (entries.hasMoreElements()) {
+                java.util.zip.ZipEntry entry = entries.nextElement();
+                target.putNextEntry(new java.util.zip.ZipEntry(entry.getName()));
+                if (entry.getName().equals("jaa/report-master-columns.tsv")) {
+                    target.write(("header\n" + marker + "\n").getBytes(StandardCharsets.UTF_8));
+                } else try (InputStream in = source.getInputStream(entry)) {
+                    int count;
+                    while ((count = in.read(buffer)) != -1) target.write(buffer, 0, count);
+                }
+                target.closeEntry();
+            }
+        }
+    }
+    /** 정상 API와 SQL, 미지원 입력이 섞인 프로젝트를 최종 JAR에서 분석한다. */
+    private static void verifyMixedProject(Path work, Path jar) throws Exception {
+        String marker = "SYNTHETIC_CREDENTIAL_FOR_STABILITY_TEST";
+        Map<String,String> inputs = new LinkedHashMap<>();
+        inputs.put("pom.xml", "<project><groupId>fixture</groupId><artifactId>root</artifactId><version>1</version>"
+                + "<packaging>pom</packaging><modules><module>web</module><module>data</module></modules></project>");
+        inputs.put("web/pom.xml", "<project><groupId>fixture</groupId><artifactId>web</artifactId><version>1</version>"
+                + "<dependencies><dependency><groupId>fixture</groupId><artifactId>data</artifactId><version>1</version></dependency></dependencies></project>");
+        inputs.put("data/pom.xml", "<project><groupId>fixture</groupId><artifactId>data</artifactId><version>1</version></project>");
+        inputs.put("data/build.gradle", "dependencies {\n    implementation project(':common')\n}\n");
+        inputs.put("web/src/main/java/fixture/MemberApi.java", "package fixture; import org.springframework.web.bind.annotation.*;"
+                + "@RestController class MemberApi { MemberService service;"
+                + "/** 회원 조회 */ @GetMapping(\"/members/{id}\") MemberResponse read(@PathVariable String id){"
+                + "service.read(id); return new MemberResponse(); } }"
+                + "class MemberResponse { public Detail detail; static class Detail { public String name; } }");
+        inputs.put("web/src/main/java/fixture/MemberService.java", "package fixture; import org.springframework.web.client.RestTemplate;"
+                + "class MemberService { MemberRepository repository; RestTemplate http;"
+                + "void read(String id){ repository.find(id); http.getForObject(\"https://example.invalid/status\", String.class); } }");
+        inputs.put("data/src/main/java/fixture/MemberRepository.java", "package fixture; import org.springframework.jdbc.core.JdbcTemplate;"
+                + "public class MemberRepository { JdbcTemplate jdbc; public void find(String id){"
+                + "jdbc.queryForList(\"SELECT name FROM member WHERE id = ?\", id); } }");
+        inputs.put("data/src/main/java/fixture/Member.java", "package fixture; import javax.persistence.*;"
+                + "@Entity @Table(name=\"member\") class Member { @Id String id; String name; }");
+        inputs.put("data/src/main/java/fixture/Broken.java", "package fixture; class Broken { void parse( { }");
+        inputs.put("data/src/main/java/fixture/Deep.java", "class Deep { int n(){ return "
+                + String.join("", Collections.nCopies(300,"(")) + "1"
+                + String.join("", Collections.nCopies(300,")")) + "; } }");
+        inputs.put("data/src/main/resources/schema.sql", "CREATE TABLE member (id VARCHAR(32), name VARCHAR(80));");
+        inputs.put("data/src/main/resources/MemberMapper.xml", "<mapper namespace=\"fixture.MemberMapper\">"
+                + "<select id=\"find\">SELECT name FROM member WHERE id = #{id}</select></mapper>");
+        inputs.put("data/src/main/resources/CycleMapper.xml", "<mapper namespace=\"fixture.CycleMapper\">"
+                + "<sql id=\"one\"><include refid=\"one\"/></sql><select id=\"cycle\">SELECT <include refid=\"one\"/></select></mapper>");
+        inputs.put("data/src/main/resources/mybatis-config.xml", "<configuration><environments default=\"primary\">"
+                + "<environment id=\"primary\"><transactionManager type=\"JDBC\"/><dataSource type=\"POOLED\"/></environment>"
+                + "<environment id=\"replica\"><transactionManager type=\"JDBC\"/><dataSource type=\"POOLED\"/></environment>"
+                + "</environments><mappers><mapper resource=\"MemberMapper.xml\"/></mappers></configuration>");
+        inputs.put("web/src/main/resources/application.yml", "spring:\n  profiles:\n    active: [local, dev]\n  datasource:\n"
+                + "    password: " + marker + "\nserver:\n  port: [8080, 9090]\noptions:\n  mixed: [alpha, 2, null, ~]\n");
+        inputs.put("web/src/main/resources/application-local.yml", "server:\n  port: 8080\n  servlet:\n    context-path: /app\n");
+        inputs.put("web/src/main/resources/application-dev.yml", "server:\n  port:\n    alternative: 8080\n");
+        inputs.put("web/src/main/resources/application.properties", "debug=false\n");
+        inputs.put("web/src/main/resources/openapi.json", "{\"openapi\":\"3.0.3\",\"paths\":{"
+                + "\"/members/{id}\":{\"get\":{\"parameters\":[{\"name\":\"id\",\"in\":\"path\",\"required\":true,"
+                + "\"schema\":{\"type\":\"string\"}}],\"responses\":{\"200\":{\"description\":\"ok\"}}}}}}");
+        Path input = work.resolve("mixed-input"), output = work.resolve("mixed-reports");
+        for (Map.Entry<String,String> entry : inputs.entrySet()) {
+            Path path = input.resolve(entry.getKey());
+            Files.createDirectories(path.getParent());
+            Files.write(path, entry.getValue().getBytes(StandardCharsets.UTF_8));
+        }
+        Result result = jar(work, jar, "mixed project with malformed Java, YAML lists, SQL and schemas", 3,
+                "--console-encoding", "UTF-8", "-s", input.getFileName().toString(), "-o", output.getFileName().toString(),
+                "-b", "http://localhost:8080", "-f", "xlsx,json,postman,openapi,html");
+        require(!result.outText(StandardCharsets.UTF_8).contains(marker) && result.err.length == 0, "safe mixed CLI output");
+        String facts = utf8(output.resolve("analysis-result.json"));
+        require(facts.contains("/members/{id}") && facts.contains("MemberMapper.xml") && facts.contains("SELECT name FROM member")
+                && facts.contains("server.port=8080") && facts.contains("server.port=미확정"), "normal mixed API, SQL and config evidence retained");
+        String diagnostics = utf8(output.resolve("diagnostics.json"));
+        require(diagnostics.contains("JAVA_PARSE") && diagnostics.contains("Broken.java") && diagnostics.contains("Deep.java"),
+                "malformed and depth-limited Java remain partial");
+        for (String name : Arrays.asList("analysis-result.json", "index.html", "postman_collection.json", "openapi.json",
+                "analysis.log", "diagnostics.json", "manifest.json")) {
+            String text = utf8(output.resolve(name));
+            require(!text.isEmpty() && !text.contains(marker), "safe mixed artifact " + name);
+        }
+        for (String name : Arrays.asList("01-API-Analysis.xlsx", "02-Analysis-Details.xlsx")) {
+            Path xlsx = output.resolve(name);
+            verifyXlsx(xlsx);
+            try (java.util.zip.ZipFile archive = new java.util.zip.ZipFile(xlsx.toFile())) {
+                Enumeration<? extends java.util.zip.ZipEntry> entries = archive.entries();
+                while (entries.hasMoreElements()) {
+                    try (InputStream stream = archive.getInputStream(entries.nextElement());
+                         Scanner xml = new Scanner(stream, "UTF-8").useDelimiter("\\A")) {
+                        require(!xml.hasNext() || !xml.next().contains(marker), "safe mixed XLSX entry");
+                    }
+                }
+            }
+        }
+        require(Files.notExists(output.resolve(".jaa-staging")), "staging cleaned after partial publication");
+        jar(work, jar, "mixed report integrity", 0, "--console-encoding", "UTF-8", "--verify-report", output.getFileName().toString());
+        for (Map.Entry<String,String> entry : inputs.entrySet()) {
+            require(utf8(input.resolve(entry.getKey())).equals(entry.getValue()), "mixed source preserved");
+        }
+        System.out.println("Mixed project report, redaction and integrity: PASS");
     }
     private static void verifyXlsx(Path file)throws Exception{
         boolean korean=false;

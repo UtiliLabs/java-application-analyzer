@@ -16,6 +16,7 @@ final class AnalysisProgress implements AnalysisPipeline.Observer, AutoCloseable
     private final ScheduledExecutorService timer;
     private int done;
     private String stage;
+    private String lastStarted = "분석 준비";
     private long lastUpdate;
     private int parsed;
     private int failed;
@@ -35,9 +36,13 @@ final class AnalysisProgress implements AnalysisPipeline.Observer, AutoCloseable
 
     @Override public synchronized void start(String stage) {
         this.stage = stage;
+        lastStarted = stage;
         javaFiles = -1;
         print(stage, "처리 중");
     }
+
+    /** 실패 처리에서 입력에 의존하지 않는 마지막 단계 이름을 사용한다. */
+    synchronized String lastStarted() { return lastStarted; }
 
     @Override public synchronized void javaFiles(int parsed, int failed, int total) {
         this.parsed = parsed;
