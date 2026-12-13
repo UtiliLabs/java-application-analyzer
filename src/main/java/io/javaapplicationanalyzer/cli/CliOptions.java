@@ -54,10 +54,10 @@ final class CliOptions {
         out.println("  -b, --base-url <주소>     테스트 주소 (기본: 미설정)");
         out.println("  -n, --dry-run             탐색 미리보기, 결과 생성 없음");
         out.println("  -f, --format <목록>       xlsx,json,postman,openapi,html");
-        out.println("  -r, --report <목록>       api,db,flow,security,privacy,diagnostics,all");
+        out.println("  -r, --report <목록>       api,db,flow,security,privacy,diagnostics,all (JSON/HTML 상세, 진단 항상 포함)");
         out.println("  -e, --encoding <문자셋>   분석 대상 파일: UTF-8, MS949, EUC-KR, AUTO");
         out.println("      --console-encoding <문자셋>  콘솔: AUTO(기본), UTF-8, MS949, EUC-KR (독립 명령에도 적용)");
-        out.println("  -p, --profile <이름>      이름만 기록 (런타임 설정 합성 미지원)");
+        out.println("  -p, --profile <이름>      영문·숫자·점·밑줄·하이픈 1~80자, 첫 하이픈 제외, 기본 미설정 (이름만 기록)");
         out.println("  -c, --config <YAML>       명시 설정 파일");
         out.println("      --global-config <YAML> 전역 설정 파일");
         out.println("      --fail-on <위험도>    critical/high/medium/low (부분 분석 우선)");

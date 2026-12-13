@@ -19,11 +19,13 @@ public final class XlsxWriter {
     private static final String PKG = "http://schemas.openxmlformats.org/package/2006/relationships";
     private static final String XML = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>";
     private static final int MAX_ROWS = 1048576;
+    private static final int[] API_HEADER_STYLES={13,13,13,13,14,14,15,15,16,16,17,17,13,13,13,18,18,18};
+    private static final String[] API_HEADER_COLORS={"203B53","285B70","23665E","355775","414E71","59616D"};
     private final int rowLimit;
     /** Excel의 실제 물리적 행 상한을 사용한다. */
     public XlsxWriter(){this(MAX_ROWS);}
     /** 소형 상한으로도 시트 분할의 정확성을 검증할 수 있다. */
-    public XlsxWriter(int rowLimit){if(rowLimit<4||rowLimit>MAX_ROWS)throw new IllegalArgumentException("시트 행 상한");this.rowLimit=rowLimit;}
+    public XlsxWriter(int rowLimit){if(rowLimit<2||rowLimit>MAX_ROWS)throw new IllegalArgumentException("시트 행 상한");this.rowLimit=rowLimit;}
     /** 연속행의 물리적 개수를 예측한다. 실제 출력과 동일한 셀 배치 알고리즘을 사용한다. */
     private static int physicalRows(Sheet sheet,List<Object> row){
         int count=1;
@@ -106,7 +108,19 @@ public final class XlsxWriter {
     public List<String> write(Path target,List<Sheet> sheets) throws IOException {
         return writePartitioned(target,partition(sheets));
     }
+    /** 고정 API 목록은 첫 행을 헤더로 사용하며 행 상한을 넘으면 파일을 만들지 않는다. */
+    List<String> writeApi(Path target,Sheet sheet) throws IOException {
+        if(sheet.rows.size()>(long)rowLimit-1)throw new IOException("API 통합 시트의 행 상한 초과");
+        return writeWorkbook(target,Collections.singletonList(sheet),true);
+    }
+
+    boolean fitsApiRows(int count){return count<rowLimit;}
+
     private List<String> writePartitioned(Path target,List<Sheet> sheets)throws IOException{
+        return writeWorkbook(target,sheets,false);
+    }
+
+    private List<String> writeWorkbook(Path target,List<Sheet> sheets,boolean api)throws IOException{
         if(sheets.isEmpty()) throw new IllegalArgumentException("빈 통합문서");
         Set<String> names=new HashSet<>();
         for(Sheet s:sheets) if(!names.add(s.name.toLowerCase(Locale.ROOT))) throw new IllegalArgumentException("중복 시트명");
@@ -128,14 +142,62 @@ public final class XlsxWriter {
                 entry(z,"_rels/.rels",XML+"<Relationships xmlns=\""+PKG+"\"><Relationship Id=\"rId1\" Type=\""+REL+"/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>");
                 entry(z,"xl/workbook.xml",book.append("</sheets></workbook>").toString());
                 entry(z,"xl/_rels/workbook.xml.rels",rels.toString());
-                entry(z,"xl/styles.xml",styles());
-                for(int i=1;i<=sheets.size();i++) writeSheet(z,i,sheets.get(i-1));
+                entry(z,"xl/styles.xml",styles(api));
+                if(api)writeApiSheet(z,sheets.get(0));
+                else for(int i=1;i<=sheets.size();i++) writeSheet(z,i,sheets.get(i-1));
             }
             // 기존 대상이 생긴 경우 이동이 실패하도록 REPLACE_EXISTING을 사용하지 않는다.
             RunCancellation.check();
             Files.move(temp,abs);
         } finally { Files.deleteIfExists(temp); }
         List<String> physicalNames=new ArrayList<>();for(Sheet sheet:sheets)physicalNames.add(sheet.name);return Collections.unmodifiableList(physicalNames);
+    }
+
+    /** 모든 데이터와 빈 비고를 스타일이 있는 실제 셀로 기록한다. */
+    private static void writeApiSheet(ZipOutputStream zip,Sheet sheet)throws IOException {
+        start(zip,"xl/worksheets/sheet1.xml");
+        Writer out=new BufferedWriter(new OutputStreamWriter(zip,StandardCharsets.UTF_8));
+        int count=sheet.columns.size(), last=sheet.rows.size()+1;
+        out.write(XML+"<worksheet xmlns=\""+NS+"\"><dimension ref=\"A1:"+col(count)+last+"\"/>"
+                +"<sheetViews><sheetView showGridLines=\"0\" workbookViewId=\"0\"><pane xSplit=\"2\" ySplit=\"1\" topLeftCell=\"C2\" activePane=\"bottomRight\" state=\"frozen\"/></sheetView></sheetViews>"
+                +"<sheetFormatPr defaultRowHeight=\"34\"/><cols>");
+        for(int i=0;i<count;i++)out.write("<col min=\""+(i+1)+"\" max=\""+(i+1)+"\" width=\""+sheet.columns.get(i).width+"\" customWidth=\"1\"/>");
+        out.write("</cols><sheetData><row r=\"1\" ht=\"36\" customHeight=\"1\">");
+        for(int i=0;i<count;i++)out.write(cell(col(i+1)+"1",sheet.columns.get(i).title,API_HEADER_STYLES[i]));
+        out.write("</row>");
+        int line=1;
+        for(List<Object> values:sheet.rows){
+            RunCancellation.check();
+            line++;
+            int lines=1;
+            StringBuilder cells=new StringBuilder();
+            for(int i=0;i<count;i++){
+                String value=values.get(i).toString();
+                int stripe=line%2==0?0:1;
+                boolean centered=i==0||i==2||i==10||i==11;
+                int style=i==12?11+stripe:i==6?value.equals("Y")?21:value.equals("N")?22:23:centered?19+stripe:4+stripe;
+                if(i!=12&&lines<4)lines=Math.max(lines,displayLines(value,textWidth(sheet.columns.get(i))));
+                appendCell(cells,col(i+1)+line,value,style);
+            }
+            out.write("<row r=\""+line+"\" ht=\""+(lines>=4?48:lines==3?46:34)+"\" customHeight=\"1\">"+cells+"</row>");
+        }
+        out.write("</sheetData><autoFilter ref=\"A1:"+col(count)+last+"\"/></worksheet>");
+        out.flush();
+        zip.closeEntry();
+    }
+
+    private static int displayWidth(String value){
+        int width=0;
+        for(int i=0;i<value.length();i++)width+=value.charAt(i)>=0x2E80?2:1;
+        return width;
+    }
+    private static int displayLines(String value,int width){
+        int lines=0;
+        for(String part:value.split("\n",-1)){
+            lines+=Math.max(1,(displayWidth(part)+width-1)/width);
+            if(lines>=4)return 4;
+        }
+        return lines;
     }
 
     /** 시트 XML을 행 단위로 기록하며, 장문은 식별자를 반복하는 연속행에 보존한다. */
@@ -241,12 +303,32 @@ public final class XlsxWriter {
     /** 작은 정적 XML 파트를 UTF-8로 작성한다. */
     private static void entry(ZipOutputStream z,String name,String xml)throws IOException{start(z,name);z.write(xml.getBytes(StandardCharsets.UTF_8));z.closeEntry();}
     /** 네이비 제목, 고대비 헤더, 교차 행 및 상태 색상의 최소 OOXML 스타일 정의. */
-    private static String styles(){
-        StringBuilder b=new StringBuilder(XML+"<styleSheet xmlns=\""+NS+"\"><fonts count=\"4\"><font><sz val=\"11\"/><color rgb=\"FF19344D\"/><name val=\"Malgun Gothic\"/></font><font><b/><sz val=\"18\"/><color rgb=\"FFFFFFFF\"/><name val=\"Malgun Gothic\"/></font><font><b/><sz val=\"11\"/><color rgb=\"FFFFFFFF\"/><name val=\"Malgun Gothic\"/></font><font><b/><sz val=\"11\"/><color rgb=\"FF19344D\"/><name val=\"Malgun Gothic\"/></font></fonts><fills count=\"10\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill>");
+    private static String styles(boolean api){
+        StringBuilder b=new StringBuilder(XML+"<styleSheet xmlns=\""+NS+"\"><fonts count=\"4\"><font><sz val=\"11\"/><color rgb=\"FF19344D\"/><name val=\"Malgun Gothic\"/></font><font><b/><sz val=\"18\"/><color rgb=\"FFFFFFFF\"/><name val=\"Malgun Gothic\"/></font><font><b/><sz val=\"11\"/><color rgb=\"FFFFFFFF\"/><name val=\"Malgun Gothic\"/></font><font><b/><sz val=\"11\"/><color rgb=\"FF19344D\"/><name val=\"Malgun Gothic\"/></font></fonts><fills count=\""+(api?17:10)+"\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill>");
         for(String color:Arrays.asList("19344D","294B67","EAF1F6","FFFFFF","DCEFE3","FCE8C5","FADDDD","E8ECFA"))b.append("<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF").append(color).append("\"/><bgColor indexed=\"64\"/></patternFill></fill>");
-        b.append("</fills><borders count=\"2\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style=\"thin\"><color rgb=\"FFDCE3EA\"/></left><right style=\"thin\"><color rgb=\"FFDCE3EA\"/></right><top style=\"thin\"><color rgb=\"FFDCE3EA\"/></top><bottom style=\"thin\"><color rgb=\"FFDCE3EA\"/></bottom><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"11\">");
-        int[][] pairs={{0,0},{1,2},{3,4},{2,3},{0,5},{0,4},{3,6},{0,5},{3,7},{3,8},{0,9}};
-        for(int i=0;i<pairs.length;i++)b.append("<xf numFmtId=\"0\" fontId=\"").append(pairs[i][0]).append("\" fillId=\"").append(pairs[i][1]).append("\" borderId=\"").append(i>=3?1:0).append("\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyAlignment=\"1\"><alignment vertical=\"top\" horizontal=\"left\" wrapText=\"1\" indent=\"1\"/></xf>");
+        if(api){
+            for(String color:API_HEADER_COLORS)fill(b,color);
+            fill(b,"FFF2CC");
+        }
+        b.append("</fills><borders count=\"2\"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style=\"thin\"><color rgb=\"FFDCE3EA\"/></left><right style=\"thin\"><color rgb=\"FFDCE3EA\"/></right><top style=\"thin\"><color rgb=\"FFDCE3EA\"/></top><bottom style=\"thin\"><color rgb=\"FFDCE3EA\"/></bottom><diagonal/></border></borders><cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs><cellXfs count=\"").append(api?24:11).append("\">");
+        int[][] pairs={{0,0},{1,2},{3,4},{2,3},{0,5},{0,4},{3,6},{0,5},{3,7},{3,8},{0,9},{0,5},{0,4}};
+        for(int i=0;i<(api?13:11);i++)b.append("<xf numFmtId=\"0\" fontId=\"").append(pairs[i][0]).append("\" fillId=\"").append(pairs[i][1]).append("\" borderId=\"").append(i>=3?1:0).append("\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyAlignment=\"1\"><alignment vertical=\"").append(api?"center":"top").append("\" horizontal=\"").append(api&&i==3?"center":"left").append("\" wrapText=\"").append(i>=11?0:1).append("\" indent=\"").append(api&&i==3?0:1).append("\"/></xf>");
+        if(api){
+            for(int i=0;i<API_HEADER_COLORS.length;i++)centerStyle(b,2,10+i);
+            centerStyle(b,0,5);
+            centerStyle(b,0,4);
+            centerStyle(b,3,7);
+            centerStyle(b,3,6);
+            centerStyle(b,3,16);
+        }
         return b.append("</cellXfs><cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>").toString();
+    }
+    private static void fill(StringBuilder xml,String color){
+        xml.append("<fill><patternFill patternType=\"solid\"><fgColor rgb=\"FF").append(color).append("\"/><bgColor indexed=\"64\"/></patternFill></fill>");
+    }
+    private static void centerStyle(StringBuilder xml,int font,int fill){
+        xml.append("<xf numFmtId=\"0\" fontId=\"").append(font).append("\" fillId=\"").append(fill)
+                .append("\" borderId=\"1\" xfId=\"0\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyAlignment=\"1\">")
+                .append("<alignment vertical=\"center\" horizontal=\"center\" wrapText=\"1\"/></xf>");
     }
 }

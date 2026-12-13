@@ -21,6 +21,7 @@ import io.javaapplicationanalyzer.analysis.DataOrigin.HttpRequestFact;
 import io.javaapplicationanalyzer.analysis.JavaDeclarationIndex.Type;
 import io.javaapplicationanalyzer.analysis.SpringRouteAnalyzer.Mapping;
 import io.javaapplicationanalyzer.model.*;
+import io.javaapplicationanalyzer.config.JsonReader;
 import io.javaapplicationanalyzer.config.Settings;
 import io.javaapplicationanalyzer.request.*;
 
@@ -42,6 +43,26 @@ final class JavaAnalysisSession {
     static {Collections.addAll(KNOWN_TYPES,SPRING+"ResponseStatus",SPRING+"ExceptionHandler",SPRING+"ControllerAdvice",SPRING+"RestControllerAdvice","org.springframework.http.HttpStatus","org.springframework.web.server.ResponseStatusException","org.springframework.web.multipart.MultipartFile","io.swagger.v3.oas.annotations.tags.Tag","io.swagger.v3.oas.annotations.Parameter");KNOWN_TYPES.addAll(SinkCatalog.types());Collections.addAll(KNOWN_TYPES,"java.nio.file.Paths","java.nio.file.Path","java.io.File","org.springframework.cloud.openfeign.FeignClient","javax.xml.parsers.DocumentBuilderFactory","javax.xml.parsers.SAXParserFactory","org.xml.sax.XMLReader","java.lang.Runtime","java.lang.ProcessBuilder","javax.net.ssl.SSLContext","javax.xml.XMLConstants","javax.xml.transform.TransformerFactory","javax.xml.validation.SchemaFactory","javax.xml.stream.XMLInputFactory");}
     static {for(String name:Arrays.asList("JsonIgnoreProperties","JsonAutoDetect","JsonAnyGetter","JsonAnySetter","JsonUnwrapped","JsonView","JsonAlias","JsonTypeInfo","JsonCreator","JsonFormat","JsonValue","JsonGetter","JsonSetter"))KNOWN_TYPES.add("com.fasterxml.jackson.annotation."+name);for(String name:Arrays.asList("JsonNaming","JsonSerialize","JsonDeserialize"))KNOWN_TYPES.add("com.fasterxml.jackson.databind.annotation."+name);}
     static {Collections.addAll(KNOWN_TYPES,SpringAccessAnalyzer.HTTP,SpringAccessAnalyzer.CHAIN,SpringAccessAnalyzer.BEAN,SpringAccessAnalyzer.ORDER,SpringAccessAnalyzer.METHOD,SpringAccessAnalyzer.CUSTOMIZER,SpringAccessAnalyzer.WEB_CUSTOMIZER,"org.springframework.context.annotation.Profile","org.springframework.context.annotation.Conditional","org.springframework.web.client.RestClient","org.springframework.web.reactive.function.client.WebClient");for(String prefix:Arrays.asList("org.springframework.web.servlet.function.","org.springframework.web.reactive.function.server."))for(String name:Arrays.asList("RouterFunction","RouterFunctions","RequestPredicates","ServerRequest","ServerResponse"))KNOWN_TYPES.add(prefix+name);}
+    static {Collections.addAll(KNOWN_TYPES,
+            SpringAccessAnalyzer.LEGACY_ADAPTER,
+            SpringAccessAnalyzer.MVC_CONFIGURER,SpringAccessAnalyzer.INTERCEPTOR_REGISTRY,
+            SpringAccessAnalyzer.HANDLER_INTERCEPTOR,SpringAccessAnalyzer.FILTER_REGISTRATION,
+            SpringAccessAnalyzer.BOOT_APPLICATION,SpringAccessAnalyzer.SERVLET_SCAN,
+            "jakarta"+SpringAccessAnalyzer.WEB_FILTER,"javax"+SpringAccessAnalyzer.WEB_FILTER,
+            "jakarta.servlet.Filter","javax.servlet.Filter","org.springframework.web.filter.GenericFilterBean","org.springframework.http.HttpHeaders",
+            "javax.xml.parsers.DocumentBuilder",
+            "org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity",
+            "org.springframework.security.config.annotation.method.configuration.EnableGlobalMethodSecurity",
+            "org.springframework.security.config.core.GrantedAuthorityDefaults",
+            "org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationProvider",
+            "org.springframework.security.oauth2.server.resource.authentication.OpaqueTokenAuthenticationProvider",
+            "org.springframework.web.filter.OncePerRequestFilter",
+            "org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter",
+            "jakarta.servlet.http.HttpServletRequest","jakarta.servlet.http.HttpServletResponse","jakarta.servlet.FilterChain",
+            "javax.servlet.http.HttpServletRequest","javax.servlet.http.HttpServletResponse","javax.servlet.FilterChain","java.io.PrintWriter",
+            "org.springframework.core.io.Resource","org.springframework.core.io.ByteArrayResource","org.springframework.core.io.InputStreamResource",
+            "org.springframework.web.multipart.MultipartFile","org.springframework.web.servlet.ModelAndView","org.springframework.util.MultiValueMap",
+            "org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody");}
     static {Collections.addAll(KNOWN_TYPES,"java.util.Map","java.util.ArrayList","java.util.HashMap","java.math.BigDecimal","java.math.BigInteger","java.net.URI","java.net.http.HttpRequest","java.net.http.HttpResponse","java.net.http.HttpRequest.BodyPublishers","java.net.http.HttpResponse.BodyHandlers",SPRING+"CrossOrigin","java.io.FileInputStream","java.io.FileOutputStream","java.io.RandomAccessFile");}
     static {KNOWN_TYPES.addAll(PlatformTypeHierarchy.names());}
     static {Collections.addAll(KNOWN_TYPES,"javax.validation.Valid","jakarta.validation.Valid",
@@ -106,6 +127,7 @@ final class JavaAnalysisSession {
         }
         return mapped;
     }
+    private ResolutionLimits resolutionLimits;
     private final Settings settings;
     /** 파서 어댑터의 경계를 고정한다. 일반 실행은 JDK 자동 선택 경로만 사용한다. */
     private final SourceParser parser;
@@ -127,7 +149,8 @@ final class JavaAnalysisSession {
     SemanticResult analyzeSemantic(Inventory inventory,String baseUrl,ProjectStructure structure,AnalysisPipeline.Observer observer){
         project=Objects.requireNonNull(structure);
         if(ddl==null){ddl=new DdlCatalog(settings,project);ddl.analyzeSemantic(inventory,new ArrayList<>());}
-        declarations=new JavaDeclarationIndex(project,KNOWN_TYPES);declaredTypes=new DeclaredTypeResolver(declarations);invocations=new InvocationResolver(declarations,declaredTypes,settings);
+        resolutionLimits=new ResolutionLimits(settings.maxCallDepth,settings.maxPathsPerEntry);
+        declarations=new JavaDeclarationIndex(project.visibility(),KNOWN_TYPES);declaredTypes=new DeclaredTypeResolver(declarations);invocations=new InvocationResolver(declarations,declaredTypes,resolutionLimits);
         exceptions=new ExceptionTypeResolver(invocations,declarations);dtoShapes=new DtoShapeAnalyzer(declarations,declaredTypes);callSiteCoverage.reset();flowCoverage.reset();reusedCallSummaries=0;reusedWriteSummaries=0;methodShapes.clear();staticStrings.clear();initializationPlans.clear();staticCalls.clear();declaredTypeCache.clear();clearLexicalIndexes();memberTypeCache.clear();methodIssues.clear();methodObservations.clear();methodRuleSites.clear();standardRuleTargets.reset();sqlRuleCoverage.reset();requestBodyRuleCoverage.reset();sinkRuleCoverage.reset();responseRuleCoverage.reset();implementations.clear();entities.clear();methodEffects.clear();inheritedBindings.clear();SemanticResult r=new SemanticResult();
         objectAccessCoverage=new ObjectAccessRuleCoverage(settings);r.objectAccessCoverage=objectAccessCoverage;
         DeclarationCensus declarationCensus=new DeclarationCensus();
@@ -139,7 +162,7 @@ final class JavaAnalysisSession {
             else try{parse(f,r,declarationCensus);r.parsed++;}catch(java.util.concurrent.CancellationException cancelled){throw cancelled;}catch(IOException|RuntimeException|StackOverflowError e){r.failed++;note(r,"JAVA_PARSE",f.relativePath,"Java 구문 분석 실패 또는 제한 초과");}
             observer.javaFiles(r.parsed,r.failed,javaFiles);
         }
-        declarations.seal();hierarchy=new TypeHierarchy(declarations,settings);invocations.bindHierarchy(hierarchy);runtimeTypes=invocations.runtimeTypes();objectLayouts=new ObjectLayoutIndex(declarations,invocations);springRoutes=new SpringRouteAnalyzer(declarations);List<Type> ordered=declarations.types();flowCoverage.reconcile(ordered);r.symbols=declarations.snapshot(r.diagnostics);
+        declarations.seal();hierarchy=new TypeHierarchy(declarations,resolutionLimits);invocations.bindHierarchy(hierarchy);runtimeTypes=invocations.runtimeTypes();objectLayouts=new ObjectLayoutIndex(declarations,invocations);springRoutes=new SpringRouteAnalyzer(declarations);List<Type> ordered=declarations.types();flowCoverage.reconcile(ordered);r.symbols=declarations.snapshot(r.diagnostics);
         for(Type t:ordered)for(Tree child:t.c.getMembers())if(child instanceof ClassTree&&scopedTypes(t.u,t.fq+"."+((ClassTree)child).getSimpleName()).isEmpty())note(r,"INNER_TYPE_PARTIAL",t.u.loc(child),"비정적 내부 타입의 외부 인스턴스 문맥 미해결");
         // 선언 인덱스는 한 번만 만든다. 실제 런타임 Bean 선택을 분석 결과로 확정하지 않는다.
         for(Type t:ordered)if((t.c.getKind()==Tree.Kind.CLASS||t.c.getKind().name().equals("RECORD"))&&!t.c.getModifiers().getFlags().contains(io.javaapplicationanalyzer.analysis.syntax.Syntax.Modifier.ABSTRACT)&&t.c.getTypeParameters().isEmpty()){
@@ -177,8 +200,13 @@ final class JavaAnalysisSession {
             catch(RuntimeException|StackOverflowError e){note(r,"JAVA_EXTRACT",t.u.file.relativePath,"일부 선언 해석 실패");}
         }
         // 표준 필터 체인의 직접 선언을 API별 정적 인가 후보로 연결한다.
-        SpringAccessAnalyzer accessAnalyzer=new SpringAccessAnalyzer(settings,inventory);
-        for(Type t:ordered)try{accessAnalyzer.collect(t.c,t.u.file.relativePath,t.fq,t.u::resolve,t.u::loc);}catch(java.util.concurrent.CancellationException cancelled){throw cancelled;}catch(RuntimeException|StackOverflowError ex){note(r,"ACCESS_CHAIN_PARTIAL",t.u.file.relativePath,"필터 체인 선언 해석 실패");}
+        SpringAccessAnalyzer accessAnalyzer=new SpringAccessAnalyzer(settings,inventory,declarations);
+        for(Type t:ordered)try{
+            accessAnalyzer.collect(t,name->{
+                String resolved=declaredTypes.resolve(t.u,name,Collections.emptyMap(),0);
+                return resolved==null?t.u.resolve(name):resolved;
+            },t.u::loc);
+        }catch(java.util.concurrent.CancellationException cancelled){throw cancelled;}catch(RuntimeException|StackOverflowError ex){note(r,"ACCESS_CHAIN_PARTIAL",t.u.file.relativePath,"필터 체인 선언 해석 실패");}
         accessAnalyzer.auditCsrf(ordered);accessAnalyzer.link(r.rows);
         // 소스에서 제한 정책을 발견하지 못해도 Gateway와 운영 정책의 적용 여부는 판정할 수 없다.
         if(r.rows.stream().anyMatch(row->row.domain==SemanticEntry.Domain.API))standardRuleTargets.incomplete(WebDeclarationRules.RATE_LIMIT_RULE);
@@ -330,6 +358,7 @@ final class JavaAnalysisSession {
             }
             r.symbols=FrozenValues.list(safeSymbols);
         }
+        accessAnalyzer.protectCredentials(r.rows);
         for(SemanticEntry row:r.rows)row.protectCredentialMetadata();
         return r;
     }
@@ -342,32 +371,35 @@ final class JavaAnalysisSession {
             if(samePath.size()<2)continue;Map<String,Integer> counts=new HashMap<>();for(SemanticEntry row:samePath)counts.merge(row.get("METHOD"),1,Integer::sum);
             for(SemanticEntry row:samePath)if(counts.containsKey("ANY")||counts.get(row.get("METHOD"))>1){
                 if(!counts.containsKey("ANY")&&samePath.size()<=64&&samePath.stream().filter(peer->peer!=row
-                        &&peer.get("METHOD").equals(row.get("METHOD"))).allMatch(peer->distinctQueryMappings(row,peer)))continue;
+                        &&peer.get("METHOD").equals(row.get("METHOD"))).allMatch(peer->distinctRequestMappings(row,peer)))continue;
                 if(row.syntheticRequest!=null)row.syntheticRequest=row.syntheticRequest.conflict();
                 row.add("DIAGNOSTICS","동일 호출 경로의 복수 API 선언 — 실제 적용 모듈·매핑 조건 미확인");
                 row.add("CALL_READY","충돌 API — 자동 호출 명령 및 Postman 요청 미생성");
             }
         }
     }
-    /** 서로 다른 양의 Query 동등 조건이 실제 합성 URL에도 있는 경우에만 후보를 분리한다. */
-    private static boolean distinctQueryMappings(SemanticEntry left,SemanticEntry right){
+    /** 합성 요청에 실제 반영된 양의 동등 조건만 다른 매핑을 구별하는 데 사용한다. */
+    private static boolean distinctRequestMappings(SemanticEntry left,SemanticEntry right){
         if(left.syntheticRequest==null||right.syntheticRequest==null||!left.syntheticRequest.eligible||!right.syntheticRequest.eligible
                 ||!left.sourceModule.equals(right.sourceModule))return false;
         Map<String,String> values=new HashMap<>();
         for(RouteCondition condition:left.routeConditions){
-            String[] parts=queryEquality(condition,left.syntheticRequest);
+            String[] parts=requestEquality(condition,left.syntheticRequest);
             if(parts!=null)values.put(parts[0],parts[1]);
         }
         for(RouteCondition condition:right.routeConditions){
-            String[] parts=queryEquality(condition,right.syntheticRequest);
+            String[] parts=requestEquality(condition,right.syntheticRequest);
             if(parts!=null&&values.containsKey(parts[0])&&!parts[1].equals(values.get(parts[0])))return true;
         }
         return false;
     }
-    private static String[] queryEquality(RouteCondition condition,SyntheticRequest request){
-        if(!condition.kind.equals("params")||!condition.value.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,79}=[A-Za-z0-9_.-]{0,64}"))return null;
+    private static String[] requestEquality(RouteCondition condition,SyntheticRequest request){
+        if(condition.match!=RouteCondition.Match.EQUAL||!condition.value.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,79}=[A-Za-z0-9_.-]{0,64}"))return null;
         String[] parts=condition.value.split("=",2);
-        return Collections.singletonList(parts[1]).equals(request.queryValues.get(parts[0]))?parts:null;
+        if(condition.kind.equals("params"))return Collections.singletonList(parts[1]).equals(request.queryValues.get(parts[0]))?new String[]{"query:"+parts[0],parts[1]}:null;
+        if(condition.kind.equals("headers")&&request.fixedHeaders.entrySet().stream().anyMatch(h->h.getKey().equalsIgnoreCase(parts[0])&&h.getValue().equals(parts[1])))
+            return new String[]{"header:"+parts[0].toLowerCase(Locale.ROOT),parts[1]};
+        return null;
     }
     /** 원본 파일의 읽기량을 제한하고 컴파일러에 메모리 소스만 전달한다. */
     private void parse(SourceFile f,SemanticResult result,DeclarationCensus census)throws IOException{
@@ -487,6 +519,8 @@ final class JavaAnalysisSession {
             // 같은 Bean 내 중복 등록도 별도 레코드로 남겨 요청 충돌 검사에 전달한다.
             String id=StableId.of("API",semanticMethodKey(owner,method),"ROUTER",route.method,route.path,Integer.toString(++ordinal));SemanticEntry row=new SemanticEntry(id,"API","API 상세");row.sourceModule=owner.u.module;row.sourceScope=owner.u.file.scope;
             row.put("METHOD",route.method);row.put("PATH",route.path);row.put("ENTRY_SOURCE",methodKey(owner,method)+" / 함수형 라우팅 선언");row.evidence(owner.u.file.relativePath,owner.u.loc(route.source));row.confidence(Confidence.PARTIAL, "명시 RouterFunction 경로; 실제 라우팅 조건 미확인");row.put("MANUAL_YN","Y");row.put("REVIEW_STATUS","미검토");
+            row.apiBoundary=new ApiBoundary(owner.u.loc(route.source),safeDescription(method.getName()),false,
+                    ApiBoundary.Body.UNKNOWN,false,false);
             for(String key:Arrays.asList("AUTHN","AUTHZ","DB_USED","EXT_USED","EXT_PRIV","RES_CLEAR","DB_CLEAR","EXT_CLEAR","LOG_PRIV","FINDING_YNU","SUSPECT_YNU"))row.put(key,"U");for(String cls:CLASSES){row.put("REQ_"+cls,"U");row.put("RES_"+cls,"U");}
             row.put("CALL_READY","함수형 ServerRequest/ServerResponse 바인딩 미해결 — 실행 요청 미생성");row.put("DIAGNOSTICS","함수형 요청/응답 구조·필터·Bean 활성화 및 실제 적용 순서 수동 확인");
             Target target=functionalHandler(owner,route.handler,prefix,variables);
@@ -558,7 +592,8 @@ final class JavaAnalysisSession {
             observeRequestMetadata(t,m,row.credentials);
             routeNames(t,m,path,row);
             for(String key:Arrays.asList("AUTHN","AUTHZ","DB_USED","EXT_USED","EXT_PRIV","RES_CLEAR","DB_CLEAR","EXT_CLEAR","LOG_PRIV","FINDING_YNU","SUSPECT_YNU"))row.put(key,"U");for(String cls:CLASSES){row.put("REQ_"+cls,"U");row.put("RES_"+cls,"U");}
-            Map<String,String> pv=new LinkedHashMap<>(),headerVars=new LinkedHashMap<>();Set<String> cookieNames=new LinkedHashSet<>();Map<String,List<String>> qv=new LinkedHashMap<>();boolean sample=!verb.equals("UNRESOLVED"),privacyComplete=true,duplicateBody=false;Object body=null;
+            Map<String,String> pv=new LinkedHashMap<>(),headerVars=new LinkedHashMap<>(),fixedHeaders=new TreeMap<>(String.CASE_INSENSITIVE_ORDER);Set<String> cookieNames=new LinkedHashSet<>();Map<String,List<String>> qv=new LinkedHashMap<>();boolean sample=!verb.equals("UNRESOLVED"),privacyComplete=true,duplicateBody=false,requestResolved=true;Object body=null;
+            ApiBoundary.Body requestBody=ApiBoundary.Body.NONE;
             List<RequestPayload.Part> parts=new ArrayList<>();Set<String> partNames=new HashSet<>();
             for(String condition:Arrays.asList("params","headers","consumes","produces")){
                 ExpressionTree own=arg(a,condition), parentCondition=arg(classMapping,condition);
@@ -584,6 +619,7 @@ final class JavaAnalysisSession {
             }
             boolean form=RequestPayload.FORM.equals(row.consumesMedia),multipart=RequestPayload.MULTIPART.equals(row.consumesMedia);
             if((form||multipart)&&!Arrays.asList("POST","PUT","PATCH","DELETE").contains(verb)){sample=false;row.add("CALL_READY","본문 매체와 HTTP Method 조합 미해결");}
+            Map<String,FieldFact> parameters=new LinkedHashMap<>();
             Set<String> pathVariables=RequestSample.pathVariables(path);
             for(VariableTree v:m.getParameters()){String field=v.getName().toString();String ty=variableType(v);String pos="미해결";AnnotationTree match=null;
                 int bindings=0;for(String n:Arrays.asList("PathVariable","RequestParam","RequestHeader","CookieValue","RequestBody","ModelAttribute","RequestPart")){AnnotationTree x=binding(t,v,n);if(x!=null){pos=n;match=x;bindings++;}}
@@ -591,7 +627,7 @@ final class JavaAnalysisSession {
                 String boundName=requestWireName(match,field);
                 if(boundName==null||bindings>1){
                     // 모호하거나 위험한 별칭은 명세·샘플·분류로 전달하지 않는다. 선언 자체는 누락하지 않는다.
-                    sample=false;privacyComplete=false;row.add("DIAGNOSTICS","요청 이름 충돌·표현식 또는 안전성 미해결 / "+t.u.loc(v));
+                    sample=false;privacyComplete=false;requestResolved=false;row.add("DIAGNOSTICS","요청 이름 충돌·표현식 또는 안전성 미해결 / "+t.u.loc(v));
                     row.add("REQ_PARAMS","원래 선언 "+field+" : "+ty+" / 요청 위치·별칭 미해결 / "+t.u.loc(v));continue;
                 }
                 field=boundName;
@@ -600,21 +636,52 @@ final class JavaAnalysisSession {
                         concrete==null?declaredTypes.resolve(t.u,TypeEnvironment.raw(ty),memberTypes(t,m),0):concrete);
                 String wireType=optional?Objects.toString(declaredTypes.optionalElement(t.u,concrete),"<미확정 Optional 타입>")
                         :Objects.toString(concrete,ty);
-                if(pos.equals("PathVariable")&&!pathVariables.contains(field)&&(optional||optionalPathVariable(match)))continue;
+                if(aggregateBinding(pos,match,wireType)||servletType(wireType,"HttpServletRequest")){
+                    sample=false;privacyComplete=false;requestResolved=false;
+                    row.add("REQ_PARAMS","동적 요청 키 / "+t.u.loc(v));
+                    continue;
+                }
+                if(servletType(wireType,"HttpServletResponse"))continue;
+                if(pos.equals("PathVariable")&&!pathVariables.contains(field)){
+                    MissingBinding missing=missingBinding(match,optional,wireType);
+                    if(missing==MissingBinding.REJECTED){
+                        sample=false;
+                        requestResolved=false;
+                        privacyComplete=false;
+                        row.add("CALL_READY","경로 변수 누락: "+field+" / Spring 인자 바인딩 불가 또는 미확정 / "+t.u.loc(v));
+                    }
+                    continue;
+                }
                 InheritedBinding inherited=inheritedBindings.get(v);if(inherited!=null)row.evidence(inherited.unit.file.relativePath,inherited.unit.loc(inherited.source));
-                if(pos.equals("RequestBody")){if(row.specBody){sample=false;duplicateBody=true;}row.specBody=true;}
+                if(pos.equals("RequestBody")){if(row.specBody){sample=false;duplicateBody=true;}row.specBody=true;requestBody=apiBody(wireType,null);}
                 String key=pos.equals("RequestBody")?"REQ_BODY":"REQ_PARAMS";
                 String display=pos+" / "+field+" : "+ty+fieldLabel(t.u,v)+" / "+t.u.loc(v);
                 String location=pos.equals("PathVariable")?"path":pos.equals("RequestParam")?(form?"form":multipart?"multipart":"query"):pos.equals("RequestHeader")?"header":pos.equals("CookieValue")?"cookie":pos.equals("RequestBody")?"body":pos.equals("RequestPart")?"multipart":pos.equals("ModelAttribute")?"form":"unknown";
+                if(location.equals("unknown"))requestResolved=false;
                 String requiredStatus=pos.equals("미해결")||pos.equals("ModelAttribute")?"U":pos.equals("PathVariable")?"Y":optional||arg(match,"defaultValue")!=null?"N":arg(match,"required")==null?"Y":arg(match,"required") instanceof LiteralTree?Boolean.TRUE.equals(((LiteralTree)arg(match,"required")).getValue())?"Y":"N":"U";
+                boolean named=pos.equals("RequestParam")||pos.equals("RequestHeader");
+                boolean omitted=named&&forbidsInput(conditions,location,field);
+                if(named&&requiresInput(conditions,location,field))requiredStatus="Y";
                 // 객체 Body의 Java 변수 이름은 JSON 루트 필드 이름이 아니다.
                 String wirePath=pos.equals("RequestBody")||pos.equals("ModelAttribute")?"":field;
                 if(pos.equals("RequestBody"))row.bodyRequired=requiredStatus;
-                FieldFact fact=fieldFact(row,"REQ",location,wirePath,field,v,t.u,wireType,t.c.getSimpleName().toString(),requiredStatus,
-                        display,key,scope(t,m),arg(match,"defaultValue"));
+                FieldFact fact=fieldFact(row,"REQ",location,wirePath,field,v,t.u,wireType,apiContext(t,m,row),requiredStatus,
+                        display,key,scope(t,m),arg(match,"defaultValue"),!omitted);
+                if(pos.equals("RequestParam"))parameters.put(field,fact);
+                if(omitted){
+                    // 조건상 전송하지 않는 값은 요청 원천으로 만들지 않는다. 선언·사유는 근거로 유지한다.
+                    if(fact.requiredBySpec||!mayOmit(match,optional,wireType,fact)||"Y".equals(requiredStatus)){
+                        sample=false;
+                        requestResolved=false;
+                        row.add("CALL_READY","매핑 조건에 의한 입력 부재와 인자 바인딩 충돌 또는 기본값 미확정 / "+t.u.loc(v));
+                    }
+                    row.add("DIAGNOSTICS","매핑 조건에 따라 전송 제외 / "+location+" / "+field+" / "+t.u.loc(v));
+                    continue;
+                }
                 objectAccessCoverage.bind(inherited==null?v:inherited.source,fact,row);
                 if(!pos.equals("미해결")){
-                    if(!classify(row,fact,field)||!Arrays.asList("PathVariable","RequestParam","RequestHeader","CookieValue").contains(pos))privacyComplete=false;
+                    classify(row,fact,field);
+                    if(!Arrays.asList("PathVariable","RequestParam","RequestHeader","CookieValue").contains(pos))privacyComplete=false;
                 }else privacyComplete=false;
                 if(protectedInput(row,location,field,v,t.u)&&!location.equals("header")&&!location.equals("cookie")){
                     sample=false;
@@ -631,7 +698,7 @@ final class JavaAnalysisSession {
                 }
                 else if(form&&pos.equals("ModelAttribute")){
                     // 직접 JavaBean 필드의 단순 폼 바인딩만 지원한다. JsonProperty 이름을 폼 이름으로 오인하지 않는다.
-                    if(!addModelForm(parts,partNames,t,v,row)){sample=false;}
+                    if(!addModelForm(parts,partNames,t,v,row)){sample=false;requestResolved=false;}
                 }
                 else if(pos.equals("PathVariable")||pos.equals("RequestParam")){
                     if(!validated.failure.isEmpty())row.add("CALL_READY","제약조건 합성 불가: "+field+" / "+validated.failure);
@@ -645,17 +712,42 @@ final class JavaAnalysisSession {
                     if(!field.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,79}")||!cookieNames.add(field)||!validated.failure.isEmpty()||validated.value==null)sample=false;
                     else row.add("CALL_HEADERS","Cookie 항목 "+field+" / 테스트 값 직접 설정");
                 }
-                else if(pos.equals("RequestBody")){if(form||multipart){sample=false;row.add("CALL_READY","Form/Multipart와 RequestBody 복합 바인딩 미해결");}Object obj=dto(t,m,wireType,"",row,"REQ",new HashSet<>(),0);ValidationSamples.Result bodyValidation=validateSample(v,t.u,obj,wireType);obj=conformingSample(row,fact,v,t.u,bodyValidation.value);if(obj==null)sample=false;else {body=obj;row.requestStructure=obj;}}
+                else if(pos.equals("RequestBody")){
+                    if(form||multipart){sample=false;row.add("CALL_READY","Form/Multipart와 RequestBody 복합 바인딩 미해결");}
+                    Object obj=dto(t,m,wireType,"",row,"REQ",new HashSet<>(),0);
+                    requestBody=apiBody(wireType,obj);
+                    if(obj==null)requestResolved=false;
+                    ValidationSamples.Result bodyValidation=validateSample(v,t.u,obj,wireType);obj=conformingSample(row,fact,v,t.u,bodyValidation.value);
+                    if(obj==null)sample=false;else {body=obj;row.requestStructure=obj;}
+                }
                 else sample=false;
             }
             if(!cookieNames.isEmpty()){
                 if(headerVars.containsValue("header_cookie"))sample=false;
                 else {headerVars.put("Cookie","header_cookie");row.add("CALL_HEADERS","Cookie: {{header_cookie}} / 항목 "+String.join(", ",cookieNames));}
             }
-            if(!applyRouteConditions(row,qv,headerVars))sample=false;
+            if(!applyRouteConditions(row,qv,parts,headerVars,fixedHeaders,parameters))sample=false;
+            for(String variable:pathVariables)boundaryInput(t,m,row,"path",variable,"Y",route.owner.u.loc(a));
+            for(RouteCondition condition:conditions)if(!condition.location().isEmpty()){
+                if(condition.input.isEmpty()||condition.match==RouteCondition.Match.UNKNOWN)requestResolved=false;
+                else if(condition.match!=RouteCondition.Match.ABSENT){
+                    FieldFact bound=condition.kind.equals("params")?parameters.get(condition.input):null;
+                    String location=bound!=null?bound.location:condition.location();
+                    if(condition.kind.equals("params")&&bound==null){
+                        if(parts.stream().anyMatch(part->part.name.equals(condition.input))){
+                            requestResolved=false;
+                            continue;
+                        }
+                        location="query";
+                    }
+                    boundaryInput(t,m,row,location,condition.input,
+                        condition.match==RouteCondition.Match.DIFFERENT?"N":"Y",condition.evidence);
+                }
+            }
             if(row.unresolvedSpecInput||!requiredSpecInputs(row))sample=false;
             if(row.protectedPayload){sample=false;body=null;row.requestStructure=null;row.add("CALL_READY","인증 입력은 테스트 환경에서 직접 설정");}
             if(duplicateBody){
+                requestResolved=false;
                 row.bodyRequired="U";row.requestStructure=null;row.remove("CALL_BODY");body=null;
                 row.add("CALL_READY","복수 RequestBody 선언 — 본문 구조 및 실행 샘플 미해결");
             }
@@ -667,11 +759,20 @@ final class JavaAnalysisSession {
                     else {payload=form?RequestPayload.form(parts):RequestPayload.multipart(parts);row.add("CALL_READY","명시 매체의 합성 입력 / 실제 바인딩·업무 조건 검토");if(multipart)row.add("CALL_READY","합성 업로드 파일은 형식·크기·업무 조건을 검토 후 테스트용으로 교체");}
                 }
             }catch(IllegalArgumentException ex){sample=false;row.add("CALL_READY","합성 본문 제한 초과 또는 매체 구성 미해결");}
+            if(specs!=null&&!specs.acceptsPayload(row,body,payload))sample=false;
             // 완전한 정적 샘플만 표준 매체 스키마 및 실행 명령으로 연결한다.
             if(sample)row.requestPayload=payload;
-            if(privacyComplete&&!m.getParameters().isEmpty())completeClassification(row,"REQ");
-            String ret=m.getReturnType()==null?"void":m.getReturnType().toString();row.add("RESPONSE","선언 반환 타입: "+ret+" / 실제 직렬화 미확인");Object response=dto(t,m,ret,"",row,"RES",new HashSet<>(),0);row.responseData.shapeResolved(response!=null);row.responseStructure=response;
-            row.syntheticRequest=new SyntheticRequest(id,signature,verb,path,base,pv,qv,headerVars,payload,body,
+            if(privacyComplete&&requestResolved)completeRequestClassification(row);
+            String ret=m.getReturnType()==null?"void":m.getReturnType().toString();row.add("RESPONSE","선언 반환 타입: "+ret+" / 실제 직렬화 미확인");
+            String responseType=declaredTypes.resolve(t.u,ret,memberTypes(t,m),0);
+            boolean view=isMvcView(t,m,responseType);
+            // 선언 타입으로 전송 형식만 준비하고 필드와 분류는 정상 종료를 합산한 뒤 게시한다.
+            boolean servletResponse=m.getParameters().stream().anyMatch(v->servletType(t.u.resolve(variableType(v)),"HttpServletResponse"));
+            ApiBoundary.Body responseBody=view?ApiBoundary.Body.VIEW:apiBody(responseType,null);
+            if(responseBody==ApiBoundary.Body.NONE&&servletResponse)responseBody=ApiBoundary.Body.UNKNOWN;
+            row.apiBoundary=new ApiBoundary(route.owner.u.loc(a),safeDescription(m.getName()),requestResolved,
+                    responseBody,responseBody==ApiBoundary.Body.NONE||responseBody==ApiBoundary.Body.FILE,noDirectDb(m)).request(requestBody);
+            row.syntheticRequest=new SyntheticRequest(id,signature,verb,path,base,pv,qv,headerVars,fixedHeaders,payload,body,
                     sample,payload!=null&&(form||multipart));
 
             for(VariableTree parameter:m.getParameters())if(binding(t,parameter,"RequestBody")!=null){
@@ -688,6 +789,66 @@ final class JavaAnalysisSession {
             rows.add(row);
         }
     }
+    private static boolean noDirectDb(MethodTree method){
+        if(method.getBody()==null)return false;
+        List<? extends StatementTree> statements=method.getBody().getStatements();
+        if(statements.isEmpty())return true;
+        if(statements.size()!=1||!(statements.get(0) instanceof ReturnTree))return false;
+        ExpressionTree returned=((ReturnTree)statements.get(0)).getExpression();
+        return returned==null||returned instanceof LiteralTree||returned instanceof IdentifierTree
+                &&method.getParameters().stream().anyMatch(p->p.getName().equals(((IdentifierTree)returned).getName()));
+    }
+    /** 선언된 본문 형태와 샘플의 생성 여부를 분리한다. */
+    private static ApiBoundary.Body apiBody(String type,Object shape){
+        if(type!=null){
+            if(type.equals("void")||type.equals("java.lang.Void")||type.equals("org.springframework.http.ResponseEntity<java.lang.Void>"))return ApiBoundary.Body.NONE;
+            String raw=TypeEnvironment.raw(type);
+            if(raw.equals("org.springframework.http.ResponseEntity")){
+                List<String> args=typeArguments(type);
+                if(args!=null&&args.size()==1&&!args.get(0).startsWith("org.springframework.http.ResponseEntity"))return apiBody(args.get(0),shape);
+            }
+            if(Arrays.asList("byte[]","org.springframework.core.io.Resource","org.springframework.core.io.ByteArrayResource",
+                    "org.springframework.core.io.InputStreamResource","org.springframework.web.multipart.MultipartFile",
+                    "org.springframework.web.servlet.mvc.method.annotation.StreamingResponseBody").contains(raw))return ApiBoundary.Body.FILE;
+            if(raw.endsWith("[]")||Arrays.asList("java.util.List","java.util.Set","java.util.Collection").contains(raw))return ApiBoundary.Body.ARRAY;
+            if(raw.equals("java.util.Map")||raw.equals("org.springframework.util.MultiValueMap")||raw.equals("java.lang.Object"))return ApiBoundary.Body.DYNAMIC;
+            if(Arrays.asList("string","integer","number","boolean").contains(WireShape.scalar(type).kind))return ApiBoundary.Body.SCALAR;
+        }
+        if(shape instanceof Map)return ApiBoundary.Body.OBJECT;
+        if(shape instanceof List)return ApiBoundary.Body.ARRAY;
+        return shape!=null?ApiBoundary.Body.SCALAR:ApiBoundary.Body.UNKNOWN;
+    }
+    private static boolean isMvcView(Type owner,MethodTree method,String type){
+        return type!=null&&(type.equals("org.springframework.web.servlet.ModelAndView")||type.equals("java.lang.String")
+                &&owner.u.ann(owner.c.getModifiers(),"org.springframework.stereotype.Controller")!=null)
+                &&owner.u.ann(owner.c.getModifiers(),SPRING+"RestController")==null
+                &&owner.u.ann(owner.c.getModifiers(),SPRING+"ResponseBody")==null
+                &&owner.u.ann(method.getModifiers(),SPRING+"ResponseBody")==null;
+    }
+    private static boolean servletType(String type,String name){
+        return ("jakarta.servlet.http."+name).equals(type)||("javax.servlet.http."+name).equals(type);
+    }
+    /** 이름 없는 Map 바인딩은 모든 헤더/파라미터의 집계이다. */
+    private static boolean aggregateBinding(String binding,AnnotationTree annotation,String type){
+        return (binding.equals("RequestParam")||binding.equals("RequestHeader"))&&"".equals(requestWireName(annotation,""))
+                &&Arrays.asList("java.util.Map","org.springframework.util.MultiValueMap","org.springframework.http.HttpHeaders").contains(TypeEnvironment.raw(type));
+    }
+    private static String apiContext(Type owner,MethodTree method,SemanticEntry row){
+        return owner.localName+" "+method.getName()+" "+row.get("PURPOSE");
+    }
+    /** URL이나 표준 요청 API로 확인된 전송 키도 선언 인자와 같은 필드 모델에 넣는다. */
+    private void boundaryInput(Type owner,MethodTree method,SemanticEntry row,String location,String input,String required,String evidence){
+        if(!WireNamePolicy.safe(input)||row.fieldFacts.stream().anyMatch(f->f.direction.equals("REQ")&&f.location.equals(location)
+                &&(location.equals("header")?f.path.equalsIgnoreCase(input):f.path.equals(input))))return;
+        String type="java.lang.String";
+        WireShape shape=WireShape.scalar(type);
+        List<PrivacyClassifier.Match> privacy=PrivacyClassifier.classify(input,input,type,"",apiContext(owner,method,row),settings);
+        FieldFact fact=new FieldFact(row,"REQ",location,input,input,type,shape,required,"","",evidence,
+                location+" / "+input,Collections.emptyList(),privacy,scope(owner,method),shape,null,"",false);
+        row.fieldFacts.add(fact);
+        row.add("REQ_PARAMS","["+fact.id+"] "+fact.summary+" / "+evidence);
+        classify(row,fact,input);
+    }
     private static boolean validationGuard(Unit unit,VariableTree parameter){
         for(String name:Arrays.asList("javax.validation.Valid","jakarta.validation.Valid","org.springframework.validation.annotation.Validated"))
             if(unit.ann(parameter.getModifiers(),name)!=null)return true;
@@ -698,11 +859,19 @@ final class JavaAnalysisSession {
             for(ExpressionTree expression:values(arg(mapping,kind))){
                 String raw=routeConstant(owner,expression,new HashSet<>(),0);
                 String location=kind.equals("params")?"query":kind.equals("headers")?"header":"";
-                String field=raw==null?"":raw.replaceFirst("^!","").split("[=!]",2)[0];
-                boolean protect=!location.isEmpty()&&credentials.protects(location,field);
+                String field=raw==null||location.isEmpty()?"":raw.replaceFirst("^!","").split("[=!]",2)[0];
+                if(!field.matches("[A-Za-z0-9][A-Za-z0-9_.-]{0,79}")||!WireNamePolicy.safe(field))field="";
+                boolean protect=!field.isEmpty()&&credentials.protects(location,field);
                 if(protect&&raw.indexOf('=')>=0)credentials.remember(raw.substring(raw.indexOf('=')+1));
                 String safe=raw==null||protect?"":credentials.description(raw);
-                conditions.add(new RouteCondition(kind,safe,level,owner.u.loc(expression),protect?field:""));
+                RouteCondition.Match predicate=RouteCondition.Match.UNKNOWN;
+                if(!field.isEmpty()&&raw!=null){
+                    if(raw.equals(field))predicate=RouteCondition.Match.PRESENT;
+                    else if(raw.equals("!"+field))predicate=RouteCondition.Match.ABSENT;
+                    else if(raw.startsWith(field+"!="))predicate=RouteCondition.Match.DIFFERENT;
+                    else if(raw.startsWith(field+"="))predicate=RouteCondition.Match.EQUAL;
+                }
+                conditions.add(new RouteCondition(kind,safe,level,owner.u.loc(expression),protect?field:"",field,predicate));
             }
     }
     private void routeActivation(Type owner,ModifiersTree modifiers,String level,List<RouteCondition> conditions){
@@ -717,13 +886,18 @@ final class JavaAnalysisSession {
             if(condition!=null)conditions.add(new RouteCondition("activation","",level,owner.u.loc(condition)));
         }
     }
-    /** 단순 조회 조건만 합성한다. 모호한 조건과 인증 헤더에는 값을 채우지 않는다. */
-    private static boolean applyRouteConditions(SemanticEntry row,Map<String,List<String>> query,Map<String,String> headers){
+    /** 실제 전송할 요청에서 Servlet 파라미터와 전송 헤더의 매핑 조건을 대조한다. */
+    private static boolean applyRouteConditions(SemanticEntry row,Map<String,List<String>> query,
+            List<RequestPayload.Part> parts,Map<String,String> headers,Map<String,String> fixedHeaders,Map<String,FieldFact> parameters){
         boolean ready=true;
-        Map<String,String> headerValues=new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         Map<String,String> requiredQueryValues=new HashMap<>();
         for(RouteCondition condition:row.routeConditions){
             if(!condition.kind.equals("params")&&!condition.kind.equals("headers"))continue;
+            if(condition.match==RouteCondition.Match.ABSENT&&!condition.input.isEmpty())continue;
+            if(condition.match!=RouteCondition.Match.PRESENT&&condition.match!=RouteCondition.Match.EQUAL){
+                ready=false;
+                continue;
+            }
             String value=condition.value;
             int equals=value.indexOf('=');
             String name=equals<0?value:value.substring(0,equals), expected=equals<0?"":value.substring(equals+1);
@@ -737,24 +911,68 @@ final class JavaAnalysisSession {
                     String prior=requiredQueryValues.putIfAbsent(name,expected);
                     if(prior!=null&&!prior.equals(expected)){ready=false;continue;}
                 }
-                if(query.containsKey(name)){
+                List<Integer> positions=new ArrayList<>();
+                for(int i=0;i<parts.size();i++)if(parts.get(i).name.equals(name))positions.add(i);
+                if(!positions.isEmpty()){
+                    FieldFact field=parameters.get(name);
+                    if(query.containsKey(name)||field==null||positions.stream().anyMatch(i->parts.get(i).file)){
+                        ready=false;
+                    }else if(equals>=0&&(positions.size()!=1||!conditionSample(field,expected))){
+                        ready=false;
+                    }else if(equals>=0){
+                        int index=positions.get(0);
+                        parts.set(index,parts.get(index).withValue(expected));
+                    }
+                }else if(query.containsKey(name)){
                     if(equals>=0&&!query.get(name).equals(Collections.singletonList(expected))){
                         FieldFact field=row.fieldFacts.stream().filter(f->f.direction.equals("REQ")&&f.location.equals("query")&&f.path.equals(name)).findFirst().orElse(null);
                         if(field!=null&&conditionSample(field,expected))query.put(name,Collections.singletonList(expected));
                         else ready=false;
                     }
-                }else query.put(name,Collections.singletonList(equals<0?"sample":expected));
+                }else if(parameters.containsKey(name))ready=false;
+                else query.put(name,Collections.singletonList(equals<0?"sample":expected));
             }else{
                 if(name.equalsIgnoreCase("Content-Type")||name.equalsIgnoreCase("Accept")){ready=false;continue;}
                 if(equals>=0){
-                    String prior=headerValues.putIfAbsent(name,expected);
-                    if(prior!=null&&!prior.equals(expected))ready=false;
+                    FieldFact declared=row.fieldFacts.stream().filter(f->f.direction.equals("REQ")&&f.location.equals("header")&&f.path.equalsIgnoreCase(name)).findFirst().orElse(null);
+                    if(expected.isEmpty()||name.equalsIgnoreCase("Cookie")||row.credentials.protects("header",name)
+                            ||declared!=null&&(!declared.privacy.isEmpty()||!conditionSample(declared,expected))){ready=false;continue;}
+                    String existing=fixedHeaders.keySet().stream().filter(name::equalsIgnoreCase).findFirst().orElse(name);
+                    String prior=fixedHeaders.putIfAbsent(existing,expected);
+                    if(prior!=null&&!prior.equals(expected)){ready=false;continue;}
+                    if(prior==null)row.add("CALL_HEADERS",name+": "+expected+" / 매핑 필수");
+                    continue;
                 }
                 String variable="header_"+name.toLowerCase(Locale.ROOT).replace('-','_');
                 boolean already=headers.keySet().stream().anyMatch(existing->existing.equalsIgnoreCase(name));
                 if(!already&&headers.containsValue(variable)){ready=false;continue;}
                 if(!already)headers.put(name,variable);
-                row.add("CALL_HEADERS",name+": {{"+variable+"}}"+(equals<0?" / 매핑 필수":" / 매핑값 "+expected));
+                if(!fixedHeaders.containsKey(name))row.add("CALL_HEADERS",name+": {{"+variable+"}} / 매핑 필수");
+            }
+        }
+        headers.keySet().removeIf(key->fixedHeaders.keySet().stream().anyMatch(key::equalsIgnoreCase));
+        if(!fixedHeaders.isEmpty()){
+            List<String> details=new ArrayList<>(row.items("CALL_HEADERS"));
+            row.remove("CALL_HEADERS");
+            for(String detail:details){
+                int variable=detail.indexOf(": {{");
+                if(variable<0||fixedHeaders.keySet().stream().noneMatch(detail.substring(0,variable)::equalsIgnoreCase))row.add("CALL_HEADERS",detail);
+            }
+        }
+        for(RouteCondition condition:row.routeConditions){
+            if(condition.match!=RouteCondition.Match.ABSENT||condition.input.isEmpty())continue;
+            String name=condition.input;
+            if(condition.kind.equals("params")){
+                boolean specRequires=row.fieldFacts.stream().anyMatch(field->field.direction.equals("REQ")
+                        &&Arrays.asList("query","form","multipart").contains(field.location)&&field.path.equals(name)&&field.requiredBySpec);
+                if(specRequires||query.containsKey(name)||parts.stream().anyMatch(p->p.name.equals(name)&&p.required))ready=false;
+                else parts.removeIf(part->part.name.equals(name)&&!part.required);
+            }else if(condition.kind.equals("headers")){
+                // 클라이언트가 자체로 쓰는 헤더의 부재는 두 출력에서 공통으로 보장할 수 없다.
+                if(Arrays.asList("user-agent","host","accept","accept-encoding","connection","content-type",
+                        "content-length","transfer-encoding","postman-token").contains(name.toLowerCase(Locale.ROOT))
+                        ||fixedHeaders.keySet().stream().anyMatch(name::equalsIgnoreCase)
+                        ||headers.keySet().stream().anyMatch(name::equalsIgnoreCase))ready=false;
             }
         }
         if(!ready)row.add("CALL_READY","매핑 조건과 요청 입력 조합을 수동 확인");
@@ -771,6 +989,8 @@ final class JavaAnalysisSession {
                 case "string":value=expected;break;
                 default:return false;
             }
+            if(value==null||value instanceof Float&&!Float.isFinite((Float)value)
+                    ||value instanceof Double&&!Double.isFinite((Double)value))return false;
             return SpecConstraints.accepts(field.wireShape,value);
         }catch(NumberFormatException invalid){return false;}
     }
@@ -842,7 +1062,7 @@ final class JavaAnalysisSession {
                 String original=variableType(v),resolved=declaredTypes.resolve(t.u,original,declaredTypes.lexicalTypes(t,null,f.use.arguments),0),vt=resolved==null?original:resolved;
                 String fieldRequired="U";for(AnnotationTree va:v.getModifiers().getAnnotations()){String an=t.u.name(va.getAnnotationType());if(an.matches("(?:javax|jakarta)\\.validation\\.constraints\\.(NotNull|NotBlank|NotEmpty)"))fieldRequired="Y";}
                 AnnotationTree property=t.u.ann(v.getModifiers(),"com.fasterxml.jackson.annotation.JsonProperty");ExpressionTree jsonRequired=arg(property,"required");if(jsonRequired instanceof LiteralTree&&Boolean.TRUE.equals(((LiteralTree)jsonRequired).getValue()))fieldRequired="Y";
-                String context=use.owner.c.getSimpleName().toString()+" "+t.c.getSimpleName();
+                String context=use.owner.c.getSimpleName().toString()+" "+t.c.getSimpleName()+" "+row.get("PURPOSE");
                 String display=p+" : "+vt+(original.equals(vt)?"":" / 원래 타입 "+original)+fieldLabel(t.u,v)+" / 선언 필드, 보호 미확인 / "+t.u.loc(v);
                 FieldFact fact=fieldFact(row,dir,"body",p,p,v,t.u,vt,context,fieldRequired,display,dir.equals("REQ")?"REQ_BODY":"RESPONSE",scope(t,null));
                 classify(row,fact,p);
@@ -879,9 +1099,9 @@ final class JavaAnalysisSession {
     }
     /** 실제 필드 선언을 구조화하고 마스터에도 같은 Field ID 및 근거를 기록한다. */
     private FieldFact fieldFact(SemanticEntry row,String direction,String location,String path,String classificationPath,VariableTree variable,Unit unit,String type,String context,String required,String display,String key,FindingScope sourceScope){
-        return fieldFact(row,direction,location,path,classificationPath,variable,unit,type,context,required,display,key,sourceScope,null);
+        return fieldFact(row,direction,location,path,classificationPath,variable,unit,type,context,required,display,key,sourceScope,null,true);
     }
-    private FieldFact fieldFact(SemanticEntry row,String direction,String location,String path,String classificationPath,VariableTree variable,Unit unit,String type,String context,String required,String display,String key,FindingScope sourceScope,ExpressionTree defaultExpression){
+    private FieldFact fieldFact(SemanticEntry row,String direction,String location,String path,String classificationPath,VariableTree variable,Unit unit,String type,String context,String required,String display,String key,FindingScope sourceScope,ExpressionTree defaultExpression,boolean transmitted){
         boolean protectedValue=direction.equals("REQ")&&protectedInput(row,location,classificationPath,variable,unit);
         if(protectedValue){
             protectEnumConstants(unit,type);
@@ -892,7 +1112,9 @@ final class JavaAnalysisSession {
         List<String> checks=validation.constraints;
         List<String> enumeration=protectedValue?Collections.emptyList():enumValues(unit,type);
         if(!enumeration.isEmpty())display+=" / enum 선언 후보: "+String.join(", ",enumeration);
-        String description=protectedValue?"":fieldDescription(unit,variable,row.credentials::description);
+        String description=protectedValue?"":SourceNames.evidence(declarations,unit,variable.getModifiers(),variable,
+                row.credentials::description,row,direction+" / "+path,"io.swagger.v3.oas.annotations.media.Schema#description",
+                "io.swagger.annotations.ApiModelProperty#value","io.swagger.v3.oas.annotations.Parameter#description");
         List<PrivacyClassifier.Match> privacy=PrivacyClassifier.classify(classificationPath,variable.getName().toString(),type,description,context,settings);
         WireShape wireShape=(protectedValue?WireShape.scalar(type):parameterShape(unit,type,location)).constrained(validation.limits);
         if(!protectedValue&&wireShape.kind.equals("string")){
@@ -934,6 +1156,7 @@ final class JavaAnalysisSession {
         FieldFact fact=new FieldFact(row,direction,location,path,variable.getName().toString(),type,wireShape,required,
                 fieldLabel(variable,description),description,unit.loc(variable),display,checks,privacy,sourceScope,sourceShape,
                 spec==null?null:spec.constraints.shape,spec==null?"":spec.evidence,spec!=null&&spec.required);
+        if(!transmitted)return fact;
         row.fieldFacts.add(fact);row.add(key,"["+fact.id+"] "+display+" / 원래 선언명 "+fact.sourceName+" / 위치 "+location+" / 필수 선언 "+required);
         // 실제 필드 ID를 관련 근거와 연결하고 후보 상태도 그대로 보존한다.
         for(String check:checks)row.add("VALIDATION","["+fact.id+"] "+check+" / "+unit.loc(variable));
@@ -949,7 +1172,8 @@ final class JavaAnalysisSession {
             if(field.location.equals("multipart")||field.location.equals("form"))declared.add(inputKey(field.location,""));
         }
         boolean complete=true;
-        for(Map.Entry<String,SpecAnalyzer.InputContract> input:row.specInputs.entrySet())if(input.getValue().required&&!declared.contains(input.getKey())){
+        for(Map.Entry<String,SpecAnalyzer.InputContract> input:row.specInputs.entrySet())if(input.getValue().required
+                &&!input.getKey().startsWith("body/")&&!declared.contains(input.getKey())){
             row.add("CALL_READY","필수 명세 입력의 소스 선언 미확인 / "+input.getKey()+" / "+input.getValue().evidence);
             complete=false;
         }
@@ -1034,7 +1258,7 @@ final class JavaAnalysisSession {
         }catch(NumberFormatException invalid){return null;}
     }
     /** 선언 필드·직렬화 이름·타입·설명과 사전의 규칙별 근거를 기록한다. */
-    private boolean classify(SemanticEntry row,FieldFact fact,String field){
+    private void classify(SemanticEntry row,FieldFact fact,String field){
         List<PrivacyClassifier.Match> matches=fact.privacy;
         String dir=fact.direction,ty=fact.type;
         boolean neutral=matches.isEmpty()&&PrivacyClassifier.knownNeutral(field,ty);
@@ -1042,17 +1266,138 @@ final class JavaAnalysisSession {
         String prefix="["+fact.id+"] ";
         for(PrivacyClassifier.Match match:matches){
             if(match.status.equals("Y"))row.put(dir+"_"+match.kind,"Y");
+            else if(!row.get(dir+"_"+match.kind).equals("Y"))row.put(dir+"_"+match.kind,"U");
             row.add("CLASS_REASON",prefix+dir+" "+field+" : "+match.kind+" / "+match.rule+" / 판단 "+match.status+" / 선언 타입 "+ty+" / "+fact.evidence);
         }
-        if(neutral){row.add("CLASS_REASON",prefix+dir+" "+field+" / 기술 파라미터 규칙 / 선언 범위 비보호정보 / "+fact.evidence);return true;}
-        return !matches.isEmpty()&&matches.stream().allMatch(x->x.status.equals("Y"));
+        if(neutral)row.add("CLASS_REASON",prefix+dir+" "+field+" / 기술 파라미터 규칙 / 선언 범위 비보호정보 / "+fact.evidence);
     }
-    /** 직접 분석한 명시적 스칼라 선언 범위에서만 미검출을 N으로 표시한다. */
-    private static void completeClassification(SemanticEntry row,String dir){for(String cls:CLASSES)if(!row.get(dir+"_"+cls).equals("Y"))row.put(dir+"_"+cls,"N");row.add("CLASS_REASON",dir+" / 명시적 스칼라 선언의 지원 분류 규칙 범위에서 미검출 N; 런타임 추가 데이터 미확인");}
-    /** 명시적인 Spring 상태 선언 및 정적 ResponseEntity 반환 후보만 기록한다. 오류 메시지와 원본 값은 출력하지 않는다. */
+    /** 실제 전송 대상만 합산한다. 다른 분류의 판정과 관계없이 양성, 미확정, 확인된 부재 순으로 처리한다. */
+    private static void completeRequestClassification(SemanticEntry row){
+        Set<String> uncertain=new HashSet<>();
+        boolean empty=true;
+        for(FieldFact field:row.fieldFacts){
+            if(!field.direction.equals("REQ"))continue;
+            empty=false;
+            if(field.privacy.isEmpty()&&!PrivacyClassifier.knownNeutral(field.path,field.type))return;
+            for(PrivacyClassifier.Match match:field.privacy)if(!"Y".equals(match.status))uncertain.add(match.kind);
+        }
+        for(String kind:CLASSES){
+            if(!"Y".equals(row.get("REQ_"+kind))&&!uncertain.contains(kind))row.put("REQ_"+kind,"N");
+        }
+        row.add("CLASS_REASON",empty?"REQ / 확인된 요청 입력 없음 / 선언 범위 N"
+                :"REQ / 전송 입력의 분류별 미확정 유지, 지원 분류 규칙 범위에서 미검출 N; 런타임 추가 데이터 미확인");
+    }
+    /** 메서드에 선언한 상태가 클래스 기본 상태보다 우선한다. */
+    private static AnnotationTree responseAnnotation(Type owner,MethodTree method){
+        AnnotationTree status=owner.u.ann(method.getModifiers(),SPRING+"ResponseStatus");
+        return status!=null?status:owner.u.ann(owner.c.getModifiers(),SPRING+"ResponseStatus");
+    }
+
+    private static Integer annotationCode(Unit unit,AnnotationTree status){
+        ExpressionTree code=arg(status,"code"),value=arg(status,"value");
+        Integer first=statusCode(unit,code),second=statusCode(unit,value);
+        return code==null?second:value==null?first:Objects.equals(first,second)?first:null;
+    }
+
+    /** 커밋된 응답은 선언된 상태로 다시 쓰지 않는다. */
+    private static ServletResponseFlow annotatedResponse(Type owner,MethodTree method,ServletResponseFlow effect){
+        AnnotationTree annotation=responseAnnotation(owner,method);
+        if(annotation==null||effect.committed())return effect;
+        ExpressionTree reason=arg(annotation,"reason");
+        return reason!=null&&!"".equals(literal(reason))?effect.replaced(false,true)
+                :effect.status(annotationCode(owner.u,annotation));
+    }
+
+    /** 상태 선언은 근거로 유지하되 다른 반환 경로의 본문을 결정하는 데 사용하지 않는다. */
+    private static ServletResponseFlow.Delivery returnDelivery(Type owner,MethodTree method,FlowState state,
+            FlowPath<DataOrigin> path,ReturnTree site,DataOrigin value){
+        ServletResponseFlow effect=annotatedResponse(owner,method,servletEffect(path));
+        Integer status=effect.status;
+        if(!effect.committed()){
+            if(method.getReturnType()!=null&&"org.springframework.http.ResponseEntity".equals(rawType(owner.u,method.getReturnType().toString()))){
+                status=entityStatus(owner.u,site.getExpression(),path.receivers);
+                if(status==null&&value!=null)status=state.entityCodes.get(value);
+            }
+            if(effect.commit==ServletResponseFlow.Commit.POSSIBLE&&!Objects.equals(effect.status,status))status=null;
+        }
+        return ServletResponseFlow.delivery(state.row.get("METHOD"),status);
+    }
+
+    /** 정상 종료에서 구분한 반환값의 존재 여부. HTTP 상태의 허용 여부와 독립이다. */
+    private enum Presence { PRESENT, ABSENT, UNKNOWN }
+
+    private Presence returnPresence(Type owner,MethodTree method,FlowState state,FlowPath<DataOrigin> path,
+                                    ReturnTree site,DataOrigin origin){
+        ExpressionTree result=PathValueSemantics.unwrap(site.getExpression());
+        if(path.completion.facts.reference==ReferenceValue.NULL)return Presence.ABSENT;
+        boolean entity=method.getReturnType()!=null&&"org.springframework.http.ResponseEntity".equals(
+                rawType(owner.u,method.getReturnType().toString()));
+        if(entity&&origin!=null&&state.entityPresence.containsKey(origin))return state.entityPresence.get(origin);
+        ExpressionTree body=entity?entityBody(owner.u,result,path.receivers):result;
+        if(entity&&body==null&&result instanceof MethodInvocationTree){
+            MethodInvocationTree call=(MethodInvocationTree)result;
+            if(call.getMethodSelect() instanceof MemberSelectTree&&call.getArguments().isEmpty()
+                    &&((MemberSelectTree)call.getMethodSelect()).getIdentifier().contentEquals("build")
+                    &&entityStatus(owner.u,result,path.receivers)!=null)return Presence.ABSENT;
+        }
+        if(entity&&result instanceof NewClassTree&&entityStatus(owner.u,result,path.receivers)!=null){
+            List<? extends ExpressionTree> args=((NewClassTree)result).getArguments();
+            if(args.size()==1)return Presence.ABSENT;
+            if(args.size()==3)body=args.get(0);
+        }
+        if(body!=null){
+            ExpressionTree value=PathValueSemantics.unwrap(body);
+            while(value instanceof TypeCastTree)value=PathValueSemantics.unwrap(((TypeCastTree)value).getExpression());
+            ValueFacts facts=entity?PathValueSemantics.captureFacts(value,path,stableBooleanParameters(method),state.selectedArguments)
+                    :path.completion.facts;
+            if(facts.reference==ReferenceValue.NULL){
+                if(result instanceof MethodInvocationTree&&optionalFactory(owner.u,(MethodInvocationTree)result,path.receivers)!=null)
+                    return Presence.UNKNOWN;
+                return Presence.ABSENT;
+            }
+            if(value instanceof NewClassTree||value instanceof NewArrayTree||value instanceof LiteralTree
+                    ||facts.reference==ReferenceValue.NON_NULL||facts.integer!=null||facts.flag!=null||facts.floating!=null)
+                return Presence.PRESENT;
+        }
+        if(origin!=null&&(!entity||origin.entityBody!=null))return Presence.PRESENT;
+        return Presence.UNKNOWN;
+    }
+
+    private void finalizeDeclaration(Type owner,MethodTree method,FlowState state){
+        SemanticEntry row=state.row;
+        if(row.apiBoundary==null)return;
+        boolean head="HEAD".equals(row.get("METHOD"));
+        if(!head&&row.apiBoundary.responseBody==ApiBoundary.Body.VIEW)return;
+        boolean returns=method.getReturnType()!=null&&!"void".equals(method.getReturnType().toString());
+        if(!returns&&!head)return;
+        String ret=returns?method.getReturnType().toString():"void";
+        if(head||!state.bodyAllowed){
+            // 선언 후보를 분석하는 동안 실제 응답 필드, 위험 판정, 원천에는 부수 효과를 주지 않는다.
+            if(returns){
+                SemanticEntry schema=new SemanticEntry(row.id,"API","API 상세");
+                schema.credentials=row.credentials;
+                schema.put("PURPOSE",row.get("PURPOSE"));
+                row.responseStructure=dto(owner,method,ret,"",schema,"RES",new HashSet<>(),0);
+                for(String detail:schema.items("RESPONSE"))row.add("RESPONSE","선언 후보 / "+detail);
+                for(String key:Arrays.asList("SPEC_DIFF","ENTRY_SOURCE","DIAGNOSTICS"))
+                    for(String detail:schema.items(key))if(!row.items(key).contains(detail))row.add(key,detail);
+            }
+            boolean absent=head||state.bodyAbsent&&!state.bodyUnknown&&!row.originPathsIncomplete;
+            row.apiBoundary=row.apiBoundary.response(absent?ApiBoundary.Body.NONE:ApiBoundary.Body.UNKNOWN,absent,absent);
+            row.responseData.shapeResolved(absent);
+            if(absent)for(String kind:CLASSES)row.put("RES_"+kind,"N");
+            return;
+        }
+        Object shape=dto(owner,method,ret,"",row,"RES",new HashSet<>(),0);
+        row.responseStructure=shape;
+        row.responseData.shapeResolved(shape!=null&&!state.bodyUnknown);
+        ApiBoundary.Body body=apiBody(declaredTypes.resolve(owner.u,ret,memberTypes(owner,method),0),shape);
+        row.apiBoundary=row.apiBoundary.response(body,!state.bodyUnknown&&(shape!=null||body==ApiBoundary.Body.NONE||body==ApiBoundary.Body.FILE),false);
+    }
+
     private void responseStatuses(Type t,MethodTree m,SemanticEntry row){
-        Unit u=t.u;AnnotationTree status=u.ann(m.getModifiers(),SPRING+"ResponseStatus");if(status==null)status=u.ann(t.c.getModifiers(),SPRING+"ResponseStatus");
-        if(status!=null){ExpressionTree code=arg(status,"code"),value=arg(status,"value");Integer a=statusCode(u,code),b=statusCode(u,value);Integer known=code==null?b:value==null?a:Objects.equals(a,b)?a:null;
+        Unit u=t.u;AnnotationTree status=responseAnnotation(t,m);
+        if(status!=null){Integer known=annotationCode(u,status);
             if(known!=null)addStatus(row,known,"@ResponseStatus 선언",u.loc(status));else row.add("STATUS_ERRORS","@ResponseStatus 상태값 미해결 / "+u.loc(status));
             if(arg(status,"reason")!=null)row.add("STATUS_ERRORS","@ResponseStatus reason 선언 / 메시지 원문 비출력, 오류 본문 미확인 / "+u.loc(status));
         }
@@ -1086,12 +1431,29 @@ final class JavaAnalysisSession {
         }
     }
     /** 표준 ResponseEntity의 직접 반환, body/build 체인, 명시적 생성자만 해석한다. 동적 결과와 로컬 변수는 미해결이다. */
+    /** 표준 Optional 팩토리만 한 번 펼친다. 동명 사용자 타입과 변수는 제외한다. */
+    private static MethodInvocationTree optionalFactory(Unit unit,MethodInvocationTree call,Map<String,String> scope){
+        if(call.getArguments().size()!=1||!(call.getArguments().get(0) instanceof MethodInvocationTree))return null;
+        MethodInvocationTree nested=(MethodInvocationTree)call.getArguments().get(0);
+        if(!(nested.getMethodSelect() instanceof MemberSelectTree))return null;
+        MemberSelectTree factory=(MemberSelectTree)nested.getMethodSelect();
+        String qualifier=factory.getExpression().toString();
+        if(scope.containsKey(qualifier)||!"java.util.Optional".equals(unit.resolve(qualifier)))return null;
+        if(factory.getIdentifier().contentEquals("empty")&&nested.getArguments().isEmpty())return nested;
+        return factory.getIdentifier().contentEquals("of")&&nested.getArguments().size()==1?nested:null;
+    }
+
     private static Integer entityStatus(Unit u,ExpressionTree expression,Map<String,String> shadowed){
         if(expression instanceof ParenthesizedTree)return entityStatus(u,((ParenthesizedTree)expression).getExpression(),shadowed);
         if(expression instanceof NewClassTree){NewClassTree created=(NewClassTree)expression;List<? extends ExpressionTree> args=created.getArguments();if(rawType(u,created.getIdentifier().toString()).equals("org.springframework.http.ResponseEntity")&&!args.isEmpty()&&safeEntityStatus(u,args.get(args.size()-1),shadowed))return statusCode(u,args.get(args.size()-1));return null;}
         if(!(expression instanceof MethodInvocationTree))return null;MethodInvocationTree call=(MethodInvocationTree)expression;
         if(!(call.getMethodSelect() instanceof MemberSelectTree))return null;MemberSelectTree select=(MemberSelectTree)call.getMethodSelect();String name=select.getIdentifier().toString();
         if(entityTypeReceiver(u,select.getExpression(),shadowed)){
+            if(name.equals("of")){
+                MethodInvocationTree optional=optionalFactory(u,call,shadowed);
+                if(optional==null)return null;
+                return optional.getArguments().isEmpty()?404:200;
+            }
             switch(name){case "ok":return 200;case "created":return 201;case "accepted":return 202;case "noContent":return 204;case "badRequest":return 400;case "notFound":return 404;case "unprocessableEntity":return 422;case "internalServerError":return 500;case "status":return call.getArguments().size()==1&&safeEntityStatus(u,call.getArguments().get(0),shadowed)?statusCode(u,call.getArguments().get(0)):null;default:return null;}
         }
         if(Arrays.asList("body","build","header","headers","contentType","contentLength","eTag","lastModified","location","cacheControl","varyBy","allow").contains(name))return entityStatus(u,select.getExpression(),shadowed);
@@ -1106,6 +1468,8 @@ final class JavaAnalysisSession {
             if(method!=null)row.add("ACCESS_DETAIL",name+" 메서드 선언 / 활성화·조건·필터 적용 미확인 / "+t.u.loc(method));
             AnnotationTree selected=method==null?type:method;
             if(selected==null)continue;
+            String permission=SpringAccessAnalyzer.methodPermission(selected,name);
+            row.methodPermissions.put(name,permission);
             String expression=literal(arg(selected,"value"));
             boolean guarded=name.endsWith(".DenyAll")||name.endsWith(".RolesAllowed")||name.endsWith(".Secured")
                     ||expression!=null&&expression.matches("(?s).*(has(Role|Authority|AnyRole|AnyAuthority)|isAuthenticated|denyAll)\\s*\\(.*");
@@ -1123,6 +1487,27 @@ final class JavaAnalysisSession {
     }
     /** 메서드 간 데이터 흐름의 실행별 한도 및 중복 방지. */
     private static final class FlowState extends ExecutionContext<DataOrigin> {
+        final Map<Object,String> boundaryReceivers=new IdentityHashMap<>();
+        final Set<ServletResponseFlow> responseExits=new LinkedHashSet<>();
+        final Map<Object,Integer> writerGenerations=new IdentityHashMap<>();
+        boolean responseExitUnresolved,bodyAllowed,bodyAbsent,bodyUnknown;
+        final Map<DataOrigin,Integer> entityCodes=new IdentityHashMap<>();
+
+        // 전송할 원천이 없어도 래퍼 자체에는 고유한 상태와 본문 유무가 있다.
+        final Map<DataOrigin,Presence> entityPresence=new IdentityHashMap<>();
+
+        DataOrigin envelope(Presence presence,Integer code){
+            DataOrigin value=new DataOrigin("ResponseEntity","org.springframework.http.ResponseEntity",Protection.UNKNOWN,Collections.emptyList());
+            entityPresence.put(value,presence);
+            if(code!=null)entityCodes.put(value,code);
+            return value;
+        }
+
+        DataOrigin entity(DataOrigin body,Integer code){
+            DataOrigin entity=body.asEntity();
+            if(code!=null)entityCodes.put(entity,code);
+            return entity;
+        }
         Set<Tree> closedCallWitnesses;
         MethodTree closedRoot;
         final SemanticEntry row;
@@ -1136,10 +1521,12 @@ final class JavaAnalysisSession {
     /** 실제 선언된 요청 위치의 원천을 만들고 제한된 직접 메서드 흐름을 분석한다. */
     private void interproceduralFlow(Type type,MethodTree method,SemanticEntry row){
         Map<String,DataOrigin> origins=new HashMap<>();
+        List<ValueFacts> bindingValues=new ArrayList<>(Collections.nCopies(method.getParameters().size(),ValueFacts.UNKNOWN));
         FlowState state=new FlowState(row);
         boolean bindingIncomplete=false;
         Set<String> pathVariables=RequestSample.pathVariables(row.get("PATH"));
-        for(VariableTree p:method.getParameters()){
+        for(int parameterIndex=0;parameterIndex<method.getParameters().size();parameterIndex++){
+            VariableTree p=method.getParameters().get(parameterIndex);
             AnnotationTree binding=null;int count=0;
             for(String annotation:Arrays.asList("RequestParam","PathVariable","RequestHeader","CookieValue","RequestBody","ModelAttribute","RequestPart")){
                 AnnotationTree candidate=binding(type,p,annotation);if(candidate==null)continue;
@@ -1147,6 +1534,18 @@ final class JavaAnalysisSession {
                 // Multipart의 명시적 문자열 part만 지원한다. 파일 객체·복합 변환기·ModelAttribute의 원천은 추측하지 않는다.
                 boolean scalarPart=annotation.equals("RequestPart")&&RequestPayload.MULTIPART.equals(row.consumesMedia)&&compatible(type.u.resolve(variableType(p)),"String");
                 if(!annotation.equals("ModelAttribute")&&(!annotation.equals("RequestPart")||scalarPart))binding=candidate;
+            }
+            String declared=flowDeclaredType(type,method,variableType(p));
+            String bindingName=binding==null?"":bindingUnit(type,p).name(binding.getAnnotationType());
+            String collector=servletType(declared,"HttpServletRequest")?"servlet-request"
+                    :servletType(declared,"HttpServletResponse")?"servlet-response"
+                    :aggregateBinding(bindingName.replace(SPRING,""),binding,declared)?(bindingName.endsWith("RequestHeader")?"header":"query"):"";
+            if(row.apiBoundary!=null&&!collector.isEmpty()){
+                DataOrigin transport=new DataOrigin("TRANSPORT",declared,Protection.UNKNOWN,Collections.emptyList(),null,false,null,null,type.u);
+                state.boundaryReceivers.put(transport.identity,collector);
+                origins.put(p.getName(),transport);
+                bindingValues.set(parameterIndex,new ValueFacts(false,null,ReferenceValue.NON_NULL,null));
+                continue;
             }
             if(count==0)continue;
             if(count!=1||binding==null){
@@ -1164,12 +1563,30 @@ final class JavaAnalysisSession {
                 }
                 if(sameName!=1){bindingIncomplete=true;row.add("DIAGNOSTICS","Multipart 원천 이름 충돌 / "+type.u.loc(p));continue;}
             }
-            String ty=flowDeclaredType(type,method,variableType(p));
-            String bindingName=bindingUnit(type,p).name(binding.getAnnotationType());
-            if(bindingName.equals(SPRING+"PathVariable")&&!pathVariables.contains(wire)&&optionalPathVariable(binding))continue;
-            DataOrigin origin=new DataOrigin(wire,ty,Protection.ORIGINAL,privacy(wire,p,type.u,type.c.getSimpleName().toString()),null,bindingName.equals(SPRING+"RequestBody"),null,null,type.u);
+            String ty=declared;
+            boolean absentNamed=(bindingName.equals(SPRING+"RequestParam")&&forbidsInput(row.routeConditions,"query",wire))
+                    ||(bindingName.equals(SPRING+"RequestHeader")&&forbidsInput(row.routeConditions,"header",wire));
+            if(absentNamed&&arg(binding,"defaultValue")!=null){
+                // 기본값은 요청 데이터가 아니며 실행 중 상수로 확정되지 않으면 미확정으로 둔다.
+                bindingIncomplete=true;
+                continue;
+            }
+            if(absentNamed||bindingName.equals(SPRING+"PathVariable")&&!pathVariables.contains(wire)){
+                boolean optional=declaredTypes.platformOptional(type.u,declared);
+                switch(missingBinding(binding,optional,declared)){
+                    case FALSE:bindingValues.set(parameterIndex,new ValueFacts(true,null,null,Boolean.FALSE));break;
+                    case NULL:bindingValues.set(parameterIndex,new ValueFacts(true,null,ReferenceValue.NULL,null));break;
+                    case OPTIONAL_EMPTY:bindingValues.set(parameterIndex,new ValueFacts(true,null,ReferenceValue.NON_NULL,null));break;
+                    default:bindingIncomplete=true;
+                }
+                continue;
+            }
+            DataOrigin origin=new DataOrigin(wire,ty,Protection.ORIGINAL,privacy(wire,p,type.u,apiContext(type,method,row)),null,bindingName.equals(SPRING+"RequestBody"),null,null,type.u);
             for(FieldFact field:row.fieldFacts)if(field.direction.equals("REQ")&&field.sourceName.equals(p.getName().toString())
                     &&field.path.equals(wire)&&field.evidence.equals(type.u.loc(p)))row.requestFields.put(origin.identity,field.id);
+            // 필수 본문이 없는 요청은 Spring이 메서드 진입 전에 거절한다.
+            if(origin.structured&&"Y".equals(row.bodyRequired))
+                bindingValues.set(parameterIndex,new ValueFacts(true,null,ReferenceValue.NON_NULL,null));
             if(origin.structured)origin=seedRequestHeap(origin,new HashSet<>(),0,new int[]{128},row,wire);
             origins.put(p.getName().toString(),origin);
             // 기존 직접 참조 ID의 적용 대상은 타입 문자열과 실제 바인딩 선언으로 결정한다.
@@ -1186,7 +1603,10 @@ final class JavaAnalysisSession {
             }
         }
         // 빈 원천도 공통 실행 대상이다. 미해결 바인딩은 빈 원천과 구분한다.
-        propagate(type,method,origins,state,0);
+        CallInputFacts bound=CallInputFacts.capture(method.getParameters(),
+                Collections.nCopies(bindingValues.size(),(DataOrigin)null),bindingValues,origins.keySet(),
+                methodShape(method).stableInputs,value->flowDeclaredType(type,method,value));
+        propagate(type,method,origins,bound,state,0,false);
         row.requestFields.clear();
         if(bindingIncomplete&&method.getBody()!=null)flowCoverage.unavailable(method,MethodExecutionEngine.Evidence.UNRESOLVED);
         row.originPathsIncomplete=bindingIncomplete||state.limited||state.pathsIncomplete||method.getBody()==null;
@@ -1194,8 +1614,19 @@ final class JavaAnalysisSession {
         boolean exitsReconciled=!row.originPathsIncomplete&&(state.entryExit==MethodExecutionEngine.Evidence.BOUNDED
                 ||state.entryExit==MethodExecutionEngine.Evidence.PROVEN);
         sinkRuleCoverage.finishEntry(row,row.originPathsIncomplete,exitsReconciled,state.reachedSinkSites);
+        finalizeDeclaration(type,method,state);
         responseRuleCoverage.finish(method,row,row.originPathsIncomplete,exitsReconciled);
         responseRuleCoverage.excess(method,row,row.originFlowIncomplete,type.u.loc(method),scope(type,method));
+        if(row.apiBoundary!=null){
+            if(!"HEAD".equals(row.get("METHOD"))&&state.boundaryReceivers.containsValue("servlet-response")
+                    &&row.apiBoundary.responseBody!=ApiBoundary.Body.VIEW
+                    &&(row.apiBoundary.responseBody==ApiBoundary.Body.UNKNOWN
+                    ||state.responseExits.stream().anyMatch(exit->exit.body!=ApiBoundary.Body.NONE)))
+                publishServletResponse(state,exitsReconciled);
+            else if(row.apiBoundary.responseBody==ApiBoundary.Body.SCALAR)
+                row.apiBoundary=row.apiBoundary.response(ApiBoundary.Body.SCALAR,!state.bodyUnknown,
+                        responseRuleCoverage.responseResolved(method,row));
+        }
     }
     /** name/value 별칭 충돌·비리터럴·비밀값 형태를 모든 요청 분석에서 동일하게 처리한다. */
     static String requestWireName(AnnotationTree binding,String fallback){
@@ -1204,9 +1635,38 @@ final class JavaAnalysisSession {
         String name=av!=null&&!av.isEmpty()?av:bv!=null&&!bv.isEmpty()?bv:fallback;
         return name.length()<=200&&!name.matches(".*[\\p{Cntrl}].*")&&WireNamePolicy.safe(name)?name:null;
     }
-    private static boolean optionalPathVariable(AnnotationTree annotation){
+    private static boolean matchesInput(RouteCondition condition,String location,String name){
+        return location.equals("header")?condition.kind.equals("headers")&&condition.input.equalsIgnoreCase(name)
+                :condition.kind.equals("params")&&condition.input.equals(name);
+    }
+
+    private static boolean forbidsInput(List<RouteCondition> conditions,String location,String name){
+        return conditions.stream().anyMatch(c->c.match==RouteCondition.Match.ABSENT&&matchesInput(c,location,name));
+    }
+
+    private static boolean requiresInput(List<RouteCondition> conditions,String location,String name){
+        return conditions.stream().anyMatch(c->(c.match==RouteCondition.Match.PRESENT||c.match==RouteCondition.Match.EQUAL)
+                &&matchesInput(c,location,name));
+    }
+
+    /** 매핑이 값을 제거해도 Spring이 실제 인자를 만들 수 있어야 한다. */
+    private static boolean mayOmit(AnnotationTree binding,boolean optional,String type,FieldFact field){
+        if(arg(binding,"defaultValue")==null)return missingBinding(binding,optional,type)!=MissingBinding.REJECTED;
+        Object value=field.sourceShape.defaultValue;
+        return value!=null&&conditionSample(field,value.toString());
+    }
+
+    private static boolean optionalNamedValue(AnnotationTree annotation){
         ExpressionTree required=PathValueSemantics.unwrap(arg(annotation,"required"));
         return required instanceof LiteralTree&&Boolean.FALSE.equals(((LiteralTree)required).getValue());
+    }
+    private enum MissingBinding { REJECTED, FALSE, NULL, OPTIONAL_EMPTY }
+    /** 한 매핑에서 변수가 없을 때 Spring 기본 리졸버가 사용하는 인자 값. */
+    private static MissingBinding missingBinding(AnnotationTree annotation,boolean optional,String type){
+        if(optional)return MissingBinding.OPTIONAL_EMPTY;
+        if(!optionalNamedValue(annotation))return MissingBinding.REJECTED;
+        if(type.equals("boolean"))return MissingBinding.FALSE;
+        return RuntimeTypeRelations.primitive(type)||type.startsWith("<")?MissingBinding.REJECTED:MissingBinding.NULL;
     }
     /** 실제 바인딩 및 소스 필드의 분류 근거를 변환 후에도 보존한다. */
     private List<PrivacyClassifier.Match> privacy(String wire,VariableTree field,Unit unit,String context){
@@ -1224,7 +1684,13 @@ final class JavaAnalysisSession {
         MethodInvocationTree call=(MethodInvocationTree)expression;
         if(!(call.getMethodSelect() instanceof MemberSelectTree)||call.getArguments().size()!=1)return null;
         MemberSelectTree selector=(MemberSelectTree)call.getMethodSelect();
-        if(selector.getIdentifier().contentEquals("ok")&&entityTypeReceiver(unit,selector.getExpression(),receivers))return call.getArguments().get(0);
+        if(entityTypeReceiver(unit,selector.getExpression(),receivers)){
+            if(selector.getIdentifier().contentEquals("ok"))return call.getArguments().get(0);
+            if(selector.getIdentifier().contentEquals("of")){
+                MethodInvocationTree optional=optionalFactory(unit,call,receivers);
+                if(optional!=null&&!optional.getArguments().isEmpty())return optional.getArguments().get(0);
+            }
+        }
         if(!selector.getIdentifier().contentEquals("body")||!(selector.getExpression() instanceof MethodInvocationTree))return null;
         MethodInvocationTree builder=(MethodInvocationTree)selector.getExpression();
         if(!(builder.getMethodSelect() instanceof MemberSelectTree))return null;
@@ -1417,10 +1883,6 @@ final class JavaAnalysisSession {
         if(resolved.equals(name)&&Arrays.asList("Runtime","ProcessBuilder").contains(name)&&!unit.known.contains(name))return "java.lang."+name;
         return resolved;
     }
-    /** 직접 전달과 부작용 없는 if 분기를 추적하고 반환값이 동일한 경로만 호출자에게 전파한다. */
-    private void propagate(Type t,MethodTree m,Map<String,DataOrigin> supplied,FlowState state,int depth){
-        propagate(t,m,supplied,CallInputFacts.EMPTY,state,depth,false);
-    }
     /** 실제 선언 및 업무 증거를 공통 메서드 호출 실행기에 연결한다. */
     private CallEffects.Outcome<DataOrigin> propagate(Type t,MethodTree m,Map<String,DataOrigin> supplied,CallInputFacts inputFacts,FlowState state,int depth,boolean summarizeEffects){
         return propagate(t,m,supplied,inputFacts,state,depth,summarizeEffects,Collections.emptyMap());
@@ -1447,6 +1909,15 @@ final class JavaAnalysisSession {
                 return fields;
             }
             public boolean closedStaticInitialization(){return objectLayouts.closedStaticInitialization(t);}
+            public boolean tracksDomainEffects(){return supplied.values().stream().anyMatch(value->responseCarrier(state,value));}
+            public void exited(FlowPath<DataOrigin> path){
+                if(depth!=0||!state.boundaryReceivers.containsValue("servlet-response"))return;
+                ServletResponseFlow response=servletEffect(path);
+                if(path.completion.normalMethodExit())response=annotatedResponse(t,m,response);
+                if(path.completion.normalMethodExit()||path.thrown()&&response.committed())
+                    state.responseExits.add(response);
+                else state.responseExitUnresolved=true;
+            }
             public MethodExecutionEngine<DataOrigin> engine(){return executionEngine(t,m,state,depth);}
             public void limit(){limitFlow(state);}
             public void cycle(){state.row.add("DIAGNOSTICS","재귀·순환 호출의 반환 원천 미해결 / "+t.u.loc(m));}
@@ -1681,7 +2152,7 @@ final class JavaAnalysisSession {
             }
             public ExpressionTree wrappedBody(ExpressionTree expression,FlowPath<DataOrigin> path){return entityBody(t.u,expression,path.receivers);}
             public DataOrigin wrap(ExpressionTree expression,FlowPath<DataOrigin> path,DataOrigin origin){
-                if(origin!=null&&(immutable(origin.type)||origin.type.equals("byte[]")||origin.heapFields()!=null)){record(state,t,expression,origin,"ResponseEntity 본문 구성 후보",depth);return origin.asEntity();}return null;
+                if(origin!=null&&(immutable(origin.type)||origin.type.equals("byte[]")||origin.heapFields()!=null)){record(state,t,expression,origin,"ResponseEntity 본문 구성 후보",depth);return state.entity(origin,entityStatus(t.u,expression,path.receivers));}return null;
             }
             public List<BranchValue<FlowPath<DataOrigin>,DataOrigin>> invocation(MethodInvocationTree call,FlowPath<DataOrigin> path,int nesting){
                 List<BranchValue<FlowPath<DataOrigin>,DataOrigin>> selected=calls.direct(call,path,nesting);
@@ -1816,6 +2287,32 @@ final class JavaAnalysisSession {
     private void publishCompletedReturn(Type t,MethodTree m,FlowPath<DataOrigin> path,FlowState state,int depth){
         ReturnTree at=path.completion.returnSite;state.bind(path);if(path.stopped())return;
         DataOrigin value=path.values.current(path.completion.value);
+        if(depth==0&&state.row.apiBoundary!=null&&at!=null&&at.getExpression()!=null){
+            if(path.completion.facts.reference==ReferenceValue.NULL&&!path.uncertainReachability&&!path.condition.isEmpty()){
+                // 경로에서 증명한 null 반환은 입력 원천을 되살리지 않고 별도 값으로 표시한다.
+                String location=t.u.loc(at),id=StableId.of("FLOW",state.row.get("ENTRY_ID"),location,"NULL_RETURN",path.condition);
+                if(state.emitted.add(id))state.row.recordJavaFlow(new FlowFact(id,"null","API 반환 후보","null","UNKNOWN",path.condition,location,0));
+            }
+            ServletResponseFlow.Delivery delivery=returnDelivery(t,m,state,path,at,value);
+            Presence presence=returnPresence(t,m,state,path,at,value);
+            if(delivery==ServletResponseFlow.Delivery.FORBIDDEN||presence==Presence.ABSENT){
+                state.bodyAbsent=true;
+                state.row.responseData.literal(at);
+                responseRuleCoverage.literal(state.row,at);
+                return;
+            }
+            if(delivery==ServletResponseFlow.Delivery.UNKNOWN||presence==Presence.UNKNOWN){
+                state.bodyUnknown=true;
+                state.row.responseData.unresolved(at);
+                responseRuleCoverage.unresolved(state.row,at);
+                if(delivery==ServletResponseFlow.Delivery.UNKNOWN)
+                    state.row.add("DIAGNOSTICS","최종 응답 상태 또는 ResponseEntity 본문 원천 미해결 / "+t.u.loc(at));
+                if(delivery==ServletResponseFlow.Delivery.UNKNOWN||value==null)return;
+            }
+            state.bodyAllowed=true;
+        }
+        if(state.entityPresence.containsKey(value))return;
+        if(depth==0&&!path.uncertainReachability)responseRoot(t,m,at,path.completion.facts,value,state.row);
         if(value!=null&&value.entityBody!=null){DataOrigin body=value.entityBody;record(state,t,at,body,depth==0?"ResponseEntity 본문 반환 후보":"ResponseEntity 메서드 본문 반환 후보",depth);if(depth==0)publishReturn(state,t,m,at,body,true);}
         else if(value!=null){
             if(depth==0&&path.legacyDirect&&state.legacyOrigins.contains(value)&&at.getExpression() instanceof IdentifierTree)recordDirect(state,t,at,path,value,"반환식 (실제 응답 직렬화 미확인)");
@@ -1824,18 +2321,81 @@ final class JavaAnalysisSession {
         }
         if(value==null&&depth==0&&state.row.responseData!=null){
             boolean returnsNull=path.completion.facts.reference==ReferenceValue.NULL&&!path.uncertainReachability;
-            if(returnsNull&&!path.condition.isEmpty()){
-                // 경로에서 증명한 null 반환은 입력 원천을 되살리지 않고 별도 값으로 표시한다.
-                String location=t.u.loc(at),id=StableId.of("FLOW",state.row.get("ENTRY_ID"),location,"NULL_RETURN",path.condition);
-                if(state.emitted.add(id))state.row.recordJavaFlow(new FlowFact(id,"null","API 반환 후보","null","UNKNOWN",path.condition,location,0));
+            ExpressionTree returned=PathValueSemantics.unwrap(at.getExpression());
+            IntegralRange integer=path.completion.facts.integer;
+            boolean knownNumber=integer!=null&&integer.lower==integer.upper||path.completion.facts.floating!=null;
+            if(knownNumber&&!path.uncertainReachability&&state.row.apiBoundary!=null&&state.row.apiBoundary.responseBody==ApiBoundary.Body.SCALAR
+                    &&(returned instanceof IdentifierTree||returned instanceof LiteralTree)){
+                String name=returned instanceof IdentifierTree?((IdentifierTree)returned).getName():"$";
+                String declared=returned instanceof IdentifierTree?lexicalIndex(t,m).atOr(at,Collections.emptyMap()).get(name):literalArgumentType(returned);
+                if(declared!=null){
+                    String description=returned instanceof LiteralTree?state.row.get("PURPOSE"):"";
+                    List<PrivacyClassifier.Match> matches=PrivacyClassifier.classify(name,name,declared,description,apiContext(t,m,state.row),settings);
+                    if(matches.stream().anyMatch(match->match.kind.equals("CREDIT"))){
+                        publishReturn(state,t,m,at,new DataOrigin(name,declared,Protection.ORIGINAL,matches,null,false,null,null,t.u),false);
+                        return;
+                    }
+                }
             }
-            if(returnsNull||!path.uncertainReachability&&at.getExpression() instanceof LiteralTree){
+            if(returnsNull||!path.uncertainReachability&&returned instanceof LiteralTree){
                 responseRuleCoverage.literal(state.row,at);state.row.responseData.literal(at);
             }else{
                 responseRuleCoverage.unresolved(state.row,at);state.row.responseData.unresolved(at);
             }
         }
         if(value==null&&depth==0&&m.getReturnType()!=null&&rawType(t.u,m.getReturnType().toString()).equals("org.springframework.http.ResponseEntity"))state.row.add("DIAGNOSTICS","ResponseEntity 본문 원천 미해결 / "+t.u.loc(at));
+    }
+    /** 실제 반환 근거를 루트 전송 경로에 연결한다. 반환값이나 예시값은 저장하지 않는다. */
+    private void responseRoot(Type owner,MethodTree method,ReturnTree site,ValueFacts facts,DataOrigin value,SemanticEntry row){
+        if(row.apiBoundary==null)return;
+        ApiBoundary.Body form=row.apiBoundary.responseBody;
+        if(form!=ApiBoundary.Body.SCALAR&&form!=ApiBoundary.Body.ARRAY)return;
+        String key=form==ApiBoundary.Body.ARRAY?"[]":"$";
+        Unit unit=owner.u;
+        String type=method.getReturnType()==null?null:declaredTypes.resolve(unit,method.getReturnType().toString(),memberTypes(owner,method),0);
+        ExpressionTree returned=PathValueSemantics.unwrap(site.getExpression());
+        if(type!=null&&TypeEnvironment.raw(type).equals("org.springframework.http.ResponseEntity")){
+            List<String> arguments=typeArguments(type);
+            if(arguments==null||arguments.size()!=1)return;
+            type=arguments.get(0);
+            if(value!=null)value=value.entityBody;
+            returned=PathValueSemantics.unwrap(entityBody(unit,returned,lexicalIndex(owner,method).atOr(site,Collections.emptyMap())));
+        }
+        if(type==null||facts.reference==ReferenceValue.NULL)return;
+        String source=returned instanceof IdentifierTree?((IdentifierTree)returned).getName():"";
+        IntegralRange integer=facts.integer;
+        boolean constant=returned instanceof LiteralTree&&((LiteralTree)returned).getValue()!=null||returned instanceof NewArrayTree
+                ||!source.isEmpty()&&(integer!=null&&integer.lower==integer.upper||facts.floating!=null);
+        if(value!=null&&!value.retainsClassification())value=null;
+        if(value==null&&!constant)return;
+        if(value!=null&&!bodyCompatible(type,value.type)&&!(form==ApiBoundary.Body.ARRAY&&apiBody(value.type,null)==form))return;
+        List<PrivacyClassifier.Match> matches=new ArrayList<>();
+        if(value!=null)matches.addAll(value.privacy);
+        matches.addAll(PrivacyClassifier.classify(key,source,type,row.get("PURPOSE"),apiContext(owner,method,row),settings));
+        if(matches.stream().anyMatch(match->match.kind.equals("CREDIT")))responseField(owner,method,site,row,key,type,matches);
+    }
+    private void responseField(Type owner,MethodTree method,Tree site,SemanticEntry row,String key,String type,List<PrivacyClassifier.Match> matches){
+        WireShape shape=parameterShape(owner.u,type,"body");
+        String evidence=owner.u.loc(site);
+        FieldFact existing=null;
+        for(FieldFact field:row.fieldFacts)if(field.direction.equals("RES")&&field.location.equals("body")&&field.path.equals(key)&&field.sourceName.equals(key)){
+            existing=field;break;
+        }
+        if(existing!=null){
+            Map<String,PrivacyClassifier.Match> unique=new LinkedHashMap<>();
+            for(PrivacyClassifier.Match match:existing.privacy)unique.put(match.kind+"/"+match.rule+"/"+match.status,match);
+            int before=unique.size();
+            for(PrivacyClassifier.Match match:matches)unique.putIfAbsent(match.kind+"/"+match.rule+"/"+match.status,match);
+            if(unique.size()==before)return;
+            row.fieldFacts.remove(existing);
+            matches=new ArrayList<>(unique.values());
+        }else{
+            row.add("RESPONSE","응답 본문의 전송 경로 "+key+" / "+evidence);
+        }
+        FieldFact fact=new FieldFact(row,"RES","body",key,key,type,shape,"U","","",evidence,
+                "응답 본문의 전송 경로 "+key,Collections.emptyList(),matches,scope(owner,method),shape,null,"",false);
+        row.fieldFacts.add(fact);
+        classify(row,fact,key);
     }
     /** Condition routing belongs to the shared expression executor. */
     private List<ConditionPath<FlowPath<DataOrigin>>> conditionPaths(Type t,MethodTree m,FlowPath<DataOrigin> path,ExpressionTree e,FlowState state,int depth,int nesting,String label){
@@ -2080,11 +2640,53 @@ final class JavaAnalysisSession {
             if(field!=null)record(state,t,member,field,"DTO 선언 필드 직접 참조",depth);return new EvaluatedValue<>(field,ValueFacts.UNKNOWN);
         }
         public ExpressionTree selected(ConditionalExpressionTree choice){ExpressionTree selected=state.selectedArguments.get(choice);if(selected!=null)return selected;Boolean fixed=pureCondition(choice.getCondition(),0)?(state.currentPath!=null&&state.currentPath.values==values?pathCondition(m,choice.getCondition(),state.currentPath):conditionValue(m,choice.getCondition(),state.booleans,state.domain)):null;return fixed==null?null:fixed?choice.getTrueExpression():choice.getFalseExpression();}
+        /** 공통 엔진이 한 번 평가한 본문 값과 원천을 함께 전달한다. */
+        private ValueEvaluator.Protocol<DataOrigin> entityProtocol(ExpressionTree site,ExpressionTree argument,Integer code){
+            return new ValueEvaluator.Protocol<>(Collections.singletonList(argument),args->{
+                EvaluatedValue<DataOrigin> packet=args.get(0);
+                if(packet.facts.reference==ReferenceValue.NULL){
+                    if(site instanceof MethodInvocationTree&&optionalFactory(t.u,(MethodInvocationTree)site,receivers)!=null)return null;
+                    return state.envelope(Presence.ABSENT,code);
+                }
+                DataOrigin body=packet.origin;
+                if(body!=null&&(immutable(body.type)||body.type.equals("byte[]")||body.heapFields()!=null)){
+                    record(state,t,site,body,"ResponseEntity 본문 구성 후보",depth);
+                    return state.entity(body,code);
+                }
+                if(packet.facts.reference==ReferenceValue.NON_NULL||packet.facts.integer!=null||packet.facts.flag!=null
+                        ||packet.facts.floating!=null||argument instanceof NewClassTree||argument instanceof NewArrayTree)
+                    return state.envelope(Presence.PRESENT,code);
+                return null;
+            });
+        }
+
         public ValueEvaluator.Protocol<DataOrigin> protocol(ExpressionTree e){
             ExpressionTree entity=entityBody(t.u,e,receivers);
-            if(entity!=null)return new ValueEvaluator.Protocol<>(Collections.singletonList(entity),args->{DataOrigin body=args.get(0);if(body!=null&&(immutable(body.type)||body.type.equals("byte[]")||body.heapFields()!=null)){record(state,t,e,body,"ResponseEntity 본문 구성 후보",depth);return body.asEntity();}return null;});
+            if(entity!=null)return entityProtocol(e,entity,entityStatus(t.u,e,receivers));
+            if(e instanceof NewClassTree&&((NewClassTree)e).getClassBody()==null&&((NewClassTree)e).getArguments().size()==1){
+                Integer code=entityStatus(t.u,e,receivers);
+                if(code!=null)return new ValueEvaluator.Protocol<>(Collections.emptyList(),args->state.envelope(Presence.ABSENT,code));
+            }
             if(!(e instanceof MethodInvocationTree))return null;
-            MethodInvocationTree call=(MethodInvocationTree)e;HttpChain fluent=httpChain(t.u,call,receivers);
+            MethodInvocationTree call=(MethodInvocationTree)e;
+            if(call.getMethodSelect() instanceof MemberSelectTree){
+                MemberSelectTree select=(MemberSelectTree)call.getMethodSelect();
+                if(select.getIdentifier().contentEquals("build")&&call.getArguments().isEmpty()
+                        &&select.getExpression() instanceof MethodInvocationTree){
+                    MethodInvocationTree factory=(MethodInvocationTree)select.getExpression();
+                    Integer code=entityStatus(t.u,factory,receivers);
+                    if(code!=null&&factory.getMethodSelect() instanceof MemberSelectTree
+                            &&entityTypeReceiver(t.u,((MemberSelectTree)factory.getMethodSelect()).getExpression(),receivers)
+                            &&(factory.getArguments().isEmpty()||safeEntityStatus(t.u,factory.getArguments().get(0),receivers)))
+                        return new ValueEvaluator.Protocol<>(Collections.emptyList(),args->state.envelope(Presence.ABSENT,code));
+                }
+                if(select.getIdentifier().contentEquals("of")&&entityTypeReceiver(t.u,select.getExpression(),receivers)){
+                    MethodInvocationTree optional=optionalFactory(t.u,call,receivers);
+                    if(optional!=null&&optional.getArguments().isEmpty())
+                        return new ValueEvaluator.Protocol<>(Collections.emptyList(),args->state.envelope(Presence.ABSENT,404));
+                }
+            }
+            HttpChain fluent=httpChain(t.u,call,receivers);
             if(fluent!=null)return httpProtocol(fluent,call,true);
             HttpChain requestShape=jdkRequest(t.u,receivers,call);
             if(requestShape!=null)return httpProtocol(requestShape,call,false);
@@ -2095,9 +2697,9 @@ final class JavaAnalysisSession {
                 if(origin!=null&&origin.httpRequest!=null){
                     DataOrigin receiver=httpReceiver(call);
                     return new ValueEvaluator.Protocol<>(Collections.singletonList(request),args->{
-                        DataOrigin built=args.get(0);
+                        DataOrigin built=args.get(0).origin;
                         return completeHttp(call,"java.net.http.HttpClient",handler,built==null?null:built.httpRequest,
-                                true,receiver,args);
+                                true,receiver,ValueEvaluator.origins(args));
                     });
                 }
             }
@@ -2106,12 +2708,12 @@ final class JavaAnalysisSession {
         private ValueEvaluator.Protocol<DataOrigin> httpProtocol(HttpChain chain,MethodInvocationTree call,boolean send){
             DataOrigin receiver=send?httpReceiver(chain.components.isEmpty()?call:chain.components.get(0)):null;
             List<ExpressionTree> sites=chain.body==null?Collections.singletonList(chain.address):Arrays.asList(chain.address,chain.body);
-            return new ValueEvaluator.Protocol<>(sites,args->{DataOrigin url=args.get(0),body=chain.body==null?null:args.get(1);
+            return new ValueEvaluator.Protocol<>(sites,args->{DataOrigin url=args.get(0).origin,body=chain.body==null?null:args.get(1).origin;
                 String address=httpAddress(t,m,chain.address,receivers);
                 if(chain.type.equals("java.net.http.HttpClient")&&body!=null&&!body.type.matches("String|java[.]lang[.]String"))body=null;
                 HttpRequestFact request=new HttpRequestFact(chain.verb,schemeLabel(address),safeAddress(address),url,body,chain.body!=null);
                 if(!send)return new DataOrigin(request);
-                return completeHttp(call,chain.type,chain.response,request,false,receiver,args);});
+                return completeHttp(call,chain.type,chain.response,request,false,receiver,ValueEvaluator.origins(args));});
         }
         private DataOrigin httpReceiver(MethodInvocationTree start){
             return values.get(((MemberSelectTree)start.getMethodSelect()).getExpression().toString());
@@ -2495,10 +3097,193 @@ final class JavaAnalysisSession {
         final ObjectLayoutIndex.Layout layout;final ConstructorResolver.Selection selection;
         ResolvedConstruction(ObjectLayoutIndex.Layout layout,ConstructorResolver.Selection selection){this.layout=layout;this.selection=selection;}
     }
+    /** 분석 진입점에서 유래한 표준 Servlet 객체와 집계 Map의 실제 전송만 기록한다. */
+    private EvaluatedValue<DataOrigin> servletBoundary(Type owner,MethodTree method,MethodInvocationTree call,String name,String carrier,DataOrigin source,
+                                                        List<DataOrigin> args,List<ValueFacts> facts,FlowState state,OriginDomain adapter,int depth){
+        FlowPath<DataOrigin> path=state.currentPath;
+        boolean response=carrier.equals("servlet-response"), writer=carrier.equals("response-writer");
+        if((response||writer)&&path==null)return adapter.unknownCallExit(call,EvaluatedValue.unknown());
+        if(response||writer){
+            ServletResponseFlow effect=servletEffect(path);
+            if(writer&&!Objects.equals(state.writerGenerations.get(source.identity),effect.generation)){
+                path.domainEffect=effect.unresolved();
+                return EvaluatedValue.unknown();
+            }
+            if(response&&name.equals("setStatus")&&(args.size()==1||args.size()==2)){
+                IntegralRange code=facts.isEmpty()?null:facts.get(0).integer;
+                Integer known=code!=null&&code.lower==code.upper&&code.lower>=100&&code.upper<600
+                        ?Integer.valueOf((int)code.lower):statusCode(owner.u,PathValueSemantics.unwrap(call.getArguments().get(0)));
+                path.domainEffect=effect.status(known);
+                if(known!=null&&!effect.committed())addStatus(state.row,known,"Servlet 상태 지정 후보",owner.u.loc(call));
+                return EvaluatedValue.unknown();
+            }
+            if(response&&name.equals("setBufferSize")&&args.size()==1){
+                ExpressionTree expression=PathValueSemantics.unwrap(call.getArguments().get(0));
+                Object size=expression instanceof LiteralTree?((LiteralTree)expression).getValue():null;
+                if(effect.body!=ApiBoundary.Body.NONE||effect.committed())
+                    path.completion=FlowCompletion.thrown(exceptions.exceptionLineage(owner,"java.lang.IllegalStateException"));
+                else if(size instanceof Integer&&((Integer)size)>0)path.domainEffect=effect.bufferSize((Integer)size);
+                return EvaluatedValue.unknown();
+            }
+            if(response&&(args.size()==1&&Arrays.asList("setContentType","setCharacterEncoding").contains(name)
+                    ||args.size()==2&&Arrays.asList("setHeader","addHeader").contains(name)))return EvaluatedValue.unknown();
+            if(response&&name.equals("isCommitted")&&args.isEmpty())
+                return new EvaluatedValue<>(null,new ValueFacts(false,null,null,
+                        effect.commit==ServletResponseFlow.Commit.POSSIBLE?null:effect.committed()));
+            if(response&&name.equals("getWriter")&&args.isEmpty()){
+                DataOrigin stream=new DataOrigin("RESPONSE_WRITER","java.io.PrintWriter",Protection.UNKNOWN,Collections.emptyList(),null,false,null,null,owner.u);
+                state.boundaryReceivers.put(stream.identity,"response-writer");
+                state.writerGenerations.put(stream.identity,effect.generation);
+                return new EvaluatedValue<>(stream,new ValueFacts(false,null,ReferenceValue.NON_NULL,null));
+            }
+            boolean reset=response&&args.isEmpty()&&(name.equals("reset")||name.equals("resetBuffer"));
+            boolean error=response&&name.equals("sendError")&&(args.size()==1||args.size()==2);
+            boolean redirect=response&&name.equals("sendRedirect")&&args.size()==1;
+            if(reset||error||redirect){
+                if(effect.committed())
+                    path.completion=FlowCompletion.thrown(exceptions.exceptionLineage(owner,"java.lang.IllegalStateException"));
+                else path.domainEffect=effect.replaced(name.equals("reset"),error||redirect);
+                return EvaluatedValue.unknown();
+            }
+            if(args.isEmpty()&&(response&&name.equals("flushBuffer")||writer&&Arrays.asList("flush","close").contains(name))){
+                path.domainEffect=effect.flushed(name.equals("close"));
+                return EvaluatedValue.unknown();
+            }
+            if(writer&&effect.writer==ServletResponseFlow.Writer.CLOSED&&Arrays.asList("write","print","println").contains(name))
+                return EvaluatedValue.unknown();
+            if(writer&&args.size()==1&&Arrays.asList("write","print","println").contains(name)){
+                DataOrigin value=args.get(0);
+                ExpressionTree argument=PathValueSemantics.unwrap(call.getArguments().get(0));
+                String fixed=strings(method).get(argument);
+                Object literalValue=argument instanceof LiteralTree?((LiteralTree)argument).getValue():null;
+                List<ServletResponseFlow.Field> fields=new ArrayList<>();
+                ApiBoundary.Body form=ApiBoundary.Body.SCALAR;
+                boolean unresolved=false;
+                if(fixed!=null&&(fixed.trim().startsWith("{")||fixed.trim().startsWith("["))){
+                    form=servletJson(owner,method,call,state.row,fields,fixed);
+                    unresolved=form==ApiBoundary.Body.UNKNOWN;
+                }else if(value!=null&&value.retainsClassification()&&!value.privacy.isEmpty()){
+                    fields.add(new ServletResponseFlow.Field(owner,method,call,"$",value.type,value.privacy));
+                }
+                boolean creditUnknown=unresolved||fields.stream().flatMap(field->field.matches.stream()).anyMatch(match->match.status.equals("U"))
+                        ||value==null&&fixed==null&&!(argument instanceof LiteralTree);
+                int length=fixed!=null?fixed.length():literalValue==null?-1:literalValue.toString().length();
+                if(length>=0&&name.equals("println"))length+=2;
+                path.domainEffect=effect.append(form,fields,value,length,unresolved,creditUnknown);
+                if(value!=null)record(state,owner,call,value,"Servlet 응답 본문 쓰기 후보",depth);
+                return EvaluatedValue.unknown();
+            }
+        }
+        if(args.size()!=1)return null;
+        String verb=state.row.get("METHOD");
+        String requestParameter=verb.equals("GET")||verb.equals("HEAD")?"query":"parameter";
+        String location=carrier.equals("servlet-request")?name.equals("getParameter")?requestParameter:name.equals("getHeader")?"header":""
+                :(carrier.equals("header")||carrier.equals("query"))&&(name.equals("get")||name.equals("getFirst"))?carrier:"";
+        String input=literal(PathValueSemantics.unwrap(call.getArguments().get(0)));
+        if(location.isEmpty()||input==null||!WireNamePolicy.safe(input))return null;
+        String evidence=owner.u.loc(call);
+        boundaryInput(owner,method,state.row,location,input,"U",evidence);
+        String type="java.lang.String";
+        if(!carrier.equals("servlet-request")&&name.equals("get")){
+            List<String> parameters=typeArguments(source.type);
+            if(TypeEnvironment.raw(source.type).equals("java.util.Map")&&parameters!=null&&parameters.size()==2)type=parameters.get(1);
+            else return adapter.unknownCallExit(call,EvaluatedValue.unknown());
+        }
+        DataOrigin origin=new DataOrigin(input,type,Protection.ORIGINAL,
+                PrivacyClassifier.classify(input,input,"java.lang.String","",apiContext(owner,method,state.row),settings),null,false,null,null,owner.u);
+        return adapter.unknownCallExit(call,new EvaluatedValue<>(origin,ValueFacts.UNKNOWN));
+    }
+    /** JSON 리터럴의 값은 보존하지 않고 제한된 깊이에서 확인한 전송 키만 기록한다. */
+    private ApiBoundary.Body servletJson(Type owner,MethodTree method,Tree site,SemanticEntry row,
+                                         List<ServletResponseFlow.Field> fields,String text){
+        if(text.length()<=4096){
+            try{
+                Object body=JsonReader.parse(text);
+                if(body instanceof Map||body instanceof List){
+                    if(!servletJsonFields(owner,method,site,row,fields,"",body,0,new int[]{64}))return ApiBoundary.Body.UNKNOWN;
+                    return body instanceof Map?ApiBoundary.Body.OBJECT:ApiBoundary.Body.ARRAY;
+                }
+            }catch(IllegalArgumentException invalid){
+                row.add("DIAGNOSTICS","Servlet 응답 JSON 구조 미확정 / "+owner.u.loc(site));
+            }
+        }
+        return ApiBoundary.Body.UNKNOWN;
+    }
+    private boolean servletJsonFields(Type owner,MethodTree method,Tree site,SemanticEntry row,List<ServletResponseFlow.Field> fields,String path,Object value,int depth,int[] remaining){
+        if(depth>6||remaining[0]--<=0)return false;
+        boolean resolved=true;
+        if(value instanceof Map){
+            for(Map.Entry<?,?> entry:((Map<?,?>)value).entrySet()){
+                String key=(String)entry.getKey();
+                if(!key.matches("[\\p{L}_][\\p{L}\\p{N}_-]{0,99}")||!WireNamePolicy.safe(key)){resolved=false;continue;}
+                resolved&=servletJsonFields(owner,method,site,row,fields,path.isEmpty()?key:path+"."+key,entry.getValue(),depth+1,remaining);
+            }
+            return resolved;
+        }
+        if(value instanceof List){
+            for(Object item:(List<?>)value)resolved&=servletJsonFields(owner,method,site,row,fields,path+"[]",item,depth+1,remaining);
+            return resolved;
+        }
+        String type=value instanceof String?"java.lang.String":value instanceof Boolean?"boolean":value instanceof Number?"java.math.BigDecimal":"unknown";
+        List<PrivacyClassifier.Match> matches=PrivacyClassifier.classify(path,path,type,"",apiContext(owner,method,row),settings);
+        fields.add(new ServletResponseFlow.Field(owner,method,site,path,type,matches));
+        return true;
+    }
+    private static ServletResponseFlow servletEffect(FlowPath<DataOrigin> path){
+        return path.domainEffect instanceof ServletResponseFlow?(ServletResponseFlow)path.domainEffect:ServletResponseFlow.EMPTY;
+    }
+    private static void invalidateServletResponse(FlowState state){
+        if(state.currentPath==null)state.responseExitUnresolved=true;
+        else state.currentPath.domainEffect=servletEffect(state.currentPath).unresolved();
+    }
+    /** 롤백된 쓰기는 흐름 근거에만 남기고 실제 종료에서 살아 있는 응답을 게시한다. */
+    private void publishServletResponse(FlowState state,boolean reconciled){
+        SemanticEntry row=state.row;
+        ApiBoundary.Body body=null;
+        boolean incomplete=state.responseExitUnresolved||state.responseExits.isEmpty(),creditUnknown=false;
+        for(ServletResponseFlow exit:state.responseExits){
+            ServletResponseFlow.Delivery delivery=ServletResponseFlow.delivery(row.get("METHOD"),exit.status);
+            if(delivery!=ServletResponseFlow.Delivery.ALLOWED){
+                incomplete|=delivery==ServletResponseFlow.Delivery.UNKNOWN;
+                if(body==null)body=ApiBoundary.Body.NONE;
+                continue;
+            }
+            if(body==null||body==ApiBoundary.Body.NONE)body=exit.body;
+            else if(exit.body!=ApiBoundary.Body.NONE&&body!=exit.body){body=ApiBoundary.Body.UNKNOWN;incomplete=true;}
+            incomplete|=exit.incomplete;
+            creditUnknown|=exit.creditUnknown;
+            for(ServletResponseFlow.Field field:exit.fields)
+                responseField(field.owner,field.method,field.site,row,field.path,field.type,field.matches);
+            for(DataOrigin origin:exit.origins)row.responseData.objectField(origin);
+        }
+        incomplete|=!reconciled;
+        if(incomplete)row.add("DIAGNOSTICS","Servlet 최종 응답의 버퍼·커밋 또는 종료 효과 일부 미확정");
+        ApiBoundary.Body form=body==null||incomplete&&body==ApiBoundary.Body.NONE?ApiBoundary.Body.UNKNOWN:body;
+        row.apiBoundary=row.apiBoundary.response(form,!incomplete,!incomplete&&!creditUnknown);
+    }
+    private static boolean responseCarrier(FlowState state,DataOrigin value){
+        if(value==null)return false;
+        String carrier=state.boundaryReceivers.get(value.identity);
+        return "response-writer".equals(carrier)||"servlet-response".equals(carrier);
+    }
     private EvaluatedValue<DataOrigin> invokeEvaluated(Type t,MethodTree m,MethodInvocationTree call,Map<String,DataOrigin> values,Map<String,String> receivers,FlowState state,int depth,ValueEvaluator.CallOperands<DataOrigin,StandardReceiver.Factory> operands,OriginDomain adapter){
         List<DataOrigin> args=operands.arguments;DataOrigin receiverBefore=operands.receiverBefore,receiverOrigin=receiverBefore!=null?receiverBefore:operands.receiverOrigin;StandardReceiver.Factory receiverFactory=operands.factory==null?StandardReceiver.Factory.NONE:operands.factory;
         Target resolved=operands.plan!=null&&operands.plan.declaration instanceof Target?(Target)operands.plan.declaration:null;
+        boolean opaque=resolved==null||resolved.method.getBody()==null;
+        boolean responseArgument=!state.boundaryReceivers.isEmpty()&&args.stream().anyMatch(argument->responseCarrier(state,argument));
+        if(opaque&&responseArgument)invalidateServletResponse(state);
         if(call.getMethodSelect() instanceof MemberSelectTree){MemberSelectTree s=(MemberSelectTree)call.getMethodSelect();ExpressionTree direct=s.getExpression();while(direct instanceof ParenthesizedTree)direct=((ParenthesizedTree)direct).getExpression();String receiver=direct instanceof IdentifierTree?direct.toString():s.getExpression().toString(),name=s.getIdentifier().toString(),ty=receivers.get(receiver);DataOrigin source=receiverBefore!=null?receiverBefore:receiverOrigin;
+            if(resolved==null&&source!=null){
+                String carrier=state.boundaryReceivers.get(source.identity);
+                if(carrier!=null){
+                    EvaluatedValue<DataOrigin> boundary=servletBoundary(t,m,call,name,carrier,source,args,operands.facts,state,adapter,depth);
+                    if(boundary!=null){
+                        if(state.trackEffects&&state.currentPath!=null&&responseCarrier(state,source))state.currentPath.verifiedCalls++;
+                        return boundary;
+                    }
+                }
+            }
+            if(opaque&&responseCarrier(state,source))invalidateServletResponse(state);
             if(source!=null&&source.heapFields()!=null&&state.currentPath!=null){DataOrigin live=state.currentPath.values.current(source);if(live!=null)source=live;else{return adapter.unknownCallExit(call,EvaluatedValue.unknown());}}
             if(localCollection(source)&&receiverBefore!=null&&source.identity==receiverBefore.identity&&direct instanceof IdentifierTree){
                 String element=localCollectionElement(source.type);
@@ -2707,6 +3492,7 @@ final class JavaAnalysisSession {
         // incoming origin is available. Inspect it within the shared entry
         // budget; only the common effect proof may publish a summary.
         CallEffects.Outcome<DataOrigin> outcome=propagate(resolved.type,resolved.method,supplied,facts,state,depth+1,facts.complete&&binding!=null&&receiverExact,resolved.types,resolved.ownerTypes);
+        if(responseArgument&&!outcome.effects.complete&&outcome.alternatives.isEmpty())invalidateServletResponse(state);
         // 유일 선언의 읽기 전용/정상 종료 경로가 일치하는 쓰기만 반영한다.
         // 불일치 또는 해석 실패는 기존 보수적 무효화를 유지하고 오래된 반환 별칭을 버린다.
         EvaluatedValue<DataOrigin> published=adapter.completeInvocation(call,outcome,outcome.alternatives,returnType,
@@ -3671,7 +4457,10 @@ final class JavaAnalysisSession {
                         sinkRuleCoverage.classify(node);
                         standardRuleTargets.coverHttpSyntax(Collections.singletonList(node));
                     }
-                    register(node,DeclarationSecurity.target(receiverType,name,node.getArguments().size()),receiverType,false);
+                    String standardRule=DeclarationSecurity.target(receiverType,name,node.getArguments().size());
+                    if(standardRule!=null&&scopedTypes(t.u,receiverType).isEmpty())register(node,standardRule,receiverType,false);
+                    else if(receiverType==null&&name.equals("parse"))standardRuleTargets.incomplete("XML_EXTERNAL");
+                    else if(receiverType==null&&Arrays.asList("readObject","readUnshared").contains(name))standardRuleTargets.incomplete("DESERIALIZATION");
                     if(HttpRequestSyntax.candidate(t.u,node,receivers)||SinkCatalog.urlArgument(receiverType,name)){
                         register(node,"HTTP_CLEAR",receiverType,false);
                         HttpChain chain=httpChain(t.u,node,receivers);if(chain!=null)standardRuleTargets.coverHttpSyntax(chain.components);
@@ -3832,8 +4621,21 @@ final class JavaAnalysisSession {
                 if(type.equals("javax.crypto.spec.SecretKeySpec"))risk=(args.size()==2||args.size()==4)&&fixedBytes(args.get(0));
                 else if(type.equals("javax.crypto.spec.IvParameterSpec"))risk=(args.size()==1||args.size()==3)&&fixedBytes(args.get(0));
                 else if(type.equals("javax.crypto.spec.GCMParameterSpec"))risk=(args.size()==2||args.size()==4)&&fixedBytes(args.get(1));
-                recordStandardSite(t,m,target,risk);
-                if(risk)issue(target.rule,call);
+                if(risk&&target.rule.equals("CRYPTO_FIXED_IV")){
+                    DeclarationSecurity.IvUse use=DeclarationSecurity.ivUse(m,call,key->lexicalStandardType(t,m,lexical,key),strings);
+                    recordStandardSite(t,m,target,use!=DeclarationSecurity.IvUse.UNKNOWN);
+                    if(settings.enabled(target.rule)&&use!=DeclarationSecurity.IvUse.DECRYPT_ONLY){
+                        String standard=use==DeclarationSecurity.IvUse.CBC_ENCRYPT?"CWE-329":use==DeclarationSecurity.IvUse.GCM_REUSE?"CWE-323":"";
+                        String reason=use==DeclarationSecurity.IvUse.CBC_ENCRYPT?"CBC 암호화의 고정 IV 사용 후보"
+                                :use==DeclarationSecurity.IvUse.GCM_REUSE?"같은 키의 GCM 암호화 초기화에서 같은 nonce 사용 후보"
+                                :type.equals("javax.crypto.spec.GCMParameterSpec")?"고정 GCM nonce 선언 후보 / 암호화 및 동일 키 재사용 확인 필요"
+                                :"고정 IV 선언 후보 / 실제 암호 모드 및 사용 확인 필요";
+                        findings.add(SecurityRules.candidateEntry(target.rule,t.u.loc(call),semanticMethodKey(t,m)+":"+(++sequence),scope(t,m),standard,reason));
+                    }
+                }else{
+                    recordStandardSite(t,m,target,risk);
+                    if(risk)issue(target.rule,call);
+                }
             }
             return super.visitNewClass(call,n);
         }
@@ -3850,9 +4652,17 @@ final class JavaAnalysisSession {
                         Scheme protocol=scheme(httpAddress(t,m,address,receivers));
                         recordStandardSite(t,m,standard,protocol!=Scheme.UNKNOWN);if(protocol==Scheme.HTTP)issue(standard.rule,call);
                     }else if(standard.rule.equals("XML_EXTERNAL")){
-                        DeclarationSecurity.Decision decision=DeclarationSecurity.xml(t.u,standard.owner,method,call.getArguments(),shadowed,strings);
-                        recordStandardSite(t,m,standard,decision!=DeclarationSecurity.Decision.UNRESOLVED);
-                        if(decision==DeclarationSecurity.Decision.RISK)issue(standard.rule,call);
+                        if(DeclarationSecurity.xmlParse(standard.owner,method,call.getArguments().size())){
+                            // 파싱이 적용 대상임은 확인했다. 생성 설정과 실제 파서 제어가 모두 적용됐다는 증거는 별도로 필요하다.
+                            recordStandardSite(t,m,standard,false);
+                        }else{
+                            DeclarationSecurity.Decision decision=DeclarationSecurity.xml(t.u,standard.owner,method,call.getArguments(),shadowed,strings);
+                            recordStandardSite(t,m,standard,decision!=DeclarationSecurity.Decision.UNRESOLVED);
+                            if(decision==DeclarationSecurity.Decision.RISK)issue(standard.rule,call);
+                        }
+                    }else if(standard.rule.equals("DESERIALIZATION")){
+                        recordStandardSite(t,m,standard,false);
+                        issue(standard.rule,call);
                     }else{recordStandardSite(t,m,standard,true);issue(standard.rule,call);}
                 }
                 String receiverType=receivers.get(sel.getExpression().toString());
@@ -4226,23 +5036,47 @@ final class JavaAnalysisSession {
     private void routeNames(Type owner,MethodTree method,String path,SemanticEntry row){
         AnnotationTree operation=owner.u.ann(method.getModifiers(),"io.swagger.v3.oas.annotations.Operation");
         AnnotationTree swagger=owner.u.ann(method.getModifiers(),"io.swagger.annotations.ApiOperation");
-        String name=SourceNames.description(declarations,owner.u,method.getModifiers(),method,row.credentials::description,
+        String name=SourceNames.evidence(declarations,owner.u,method.getModifiers(),method,row.credentials::description,row,"API 이름",
                 "io.swagger.v3.oas.annotations.Operation#summary","io.swagger.annotations.ApiOperation#value");
-        String purpose=row.credentials.description(Objects.toString(literal(arg(operation,"description")),""));
-        if(purpose.isEmpty())purpose=row.credentials.description(Objects.toString(literal(arg(swagger,"notes")),""));
+        Map<String,String> purposes=new LinkedHashMap<>();
+        String modern=row.credentials.description(Objects.toString(literal(arg(operation,"description")),""));
+        String legacy=row.credentials.description(Objects.toString(literal(arg(swagger,"notes")),""));
+        String doc=SourceNames.comment(method,row.credentials::description);
+        if(!modern.isEmpty())purposes.put("Operation#description / "+owner.u.loc(operation),modern);
+        if(!legacy.isEmpty())purposes.put("ApiOperation#notes / "+owner.u.loc(swagger),legacy);
+        if(!doc.isEmpty())purposes.put("Javadoc / "+owner.u.loc(method),doc);
+        String purpose=purposes.isEmpty()?"":purposes.values().iterator().next();
+        SourceNames.publish(row,"API 설명",purposes,purpose);
         if(name.isEmpty()&&SourceNames.korean(purpose))name=purpose;
-        row.put("NAME_KO",SourceNames.korean(name)?name:methodLabel(method.getName()));
+        row.put("NAME_KO",name.isEmpty()?methodLabel(method.getName()):name);
         row.put("PURPOSE",purpose.isEmpty()?(name.isEmpty()?"미확인":name):purpose);
         Set<String> tags=new LinkedHashSet<>();
-        for(AnnotationTree annotation:Arrays.asList(operation,swagger))
+        Map<String,String> categories=new LinkedHashMap<>();
+        for(AnnotationTree annotation:Arrays.asList(operation,swagger)){
+            int index=0;
             for(ExpressionTree item:values(arg(annotation,"tags"))){
                 String tag=row.credentials.description(Objects.toString(routeConstant(owner,item,new HashSet<>(),0),""));
-                if(!tag.isEmpty())tags.add(tag);
+                if(!tag.isEmpty()){
+                    tags.add(tag);
+                    categories.put(annotation.getAnnotationType()+"#tags["+index+"] / "+owner.u.loc(item),tag);
+                }
+                index++;
             }
-        if(tags.isEmpty()){
-            AnnotationTree tag=owner.u.ann(owner.c.getModifiers(),"io.swagger.v3.oas.annotations.tags.Tag");
-            String category=row.credentials.description(Objects.toString(literal(arg(tag,"name")),""));
-            if(!category.isEmpty())tags.add(category);
+        }
+        // 메서드가 표시 분류를 정해도 클래스 선언은 독립적인 출처로 남긴다.
+        AnnotationTree tag=owner.u.ann(owner.c.getModifiers(),"io.swagger.v3.oas.annotations.tags.Tag");
+        if(tag!=null){
+            String category=row.credentials.description(Objects.toString(routeConstant(owner,arg(tag,"name"),new HashSet<>(),0),""));
+            if(!category.isEmpty()){
+                categories.put("Tag#name / "+owner.u.loc(tag),category);
+                if(tags.isEmpty())tags.add(category);
+            }
+        }
+        for(Map.Entry<String,String> candidate:categories.entrySet()){
+            String detail="업무 분류 / "+candidate.getKey()+" / "+candidate.getValue()
+                    +(tags.contains(candidate.getValue())?" / 소스 선택":" / 후보");
+            row.add("ENTRY_SOURCE",detail);
+            if(!tags.contains(candidate.getValue()))row.add("SPEC_DIFF",detail);
         }
         if(tags.isEmpty()){
             String category=SourceNames.infer(owner.c.getSimpleName().replaceFirst("(Controller|Resource|Api)$",""),settings.dictionary);

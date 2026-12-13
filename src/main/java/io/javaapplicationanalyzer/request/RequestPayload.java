@@ -25,6 +25,8 @@ public final class RequestPayload {
         public static Part declared(String name,String value,boolean file,boolean required,WireShape shape){
             return new Part(name,value,file,required,Collections.emptyMap(),Objects.requireNonNull(shape));
         }
+        /** 바인딩 검증이 끝난 리터럴 값으로 본문 항목을 교체한다. */
+        public Part withValue(String value){return new Part(name,value,file,required,schema,shape);}
         private Part(String name,String value,boolean file,boolean required,Map<String,Object> schema,WireShape shape){
             // multipart의 curl 인자 문법에 영향을 주는 이름은 임의로 보정하지 않고 차단한다.
             if(name==null||!name.matches("[A-Za-z0-9_][A-Za-z0-9_.-]{0,99}")||value==null||value.length()>8192||value.matches("(?s).*[\\p{Cntrl}].*"))throw new IllegalArgumentException("요청 본문 항목 제한");

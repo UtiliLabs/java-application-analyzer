@@ -31,9 +31,14 @@ final class CallEffects<V> {
         final boolean unresolved;
         final InputGuard guard;
         final Map<Object,Boolean> assertionModes;
+        final Object domainEffect;
         Exit(FlowCompletion<V> completion,IdentityHeap<V>.Roots heap,List<Mutation<V>> writes,boolean unresolved){this(completion,heap,writes,unresolved,InputGuard.EMPTY,Collections.emptyMap());}
         Exit(FlowCompletion<V> completion,IdentityHeap<V>.Roots heap,List<Mutation<V>> writes,boolean unresolved,InputGuard guard){this(completion,heap,writes,unresolved,guard,Collections.emptyMap());}
         Exit(FlowCompletion<V> completion,IdentityHeap<V>.Roots heap,List<Mutation<V>> writes,boolean unresolved,InputGuard guard,Map<Object,Boolean> modes){
+            this(completion,heap,writes,unresolved,guard,modes,null);
+        }
+        Exit(FlowCompletion<V> completion,IdentityHeap<V>.Roots heap,List<Mutation<V>> writes,boolean unresolved,InputGuard guard,Map<Object,Boolean> modes,Object domainEffect){
+            this.domainEffect=domainEffect;
             this.assertionModes=Collections.unmodifiableMap(new IdentityHashMap<>(modes));
             this.completion=Objects.requireNonNull(completion);this.heap=Objects.requireNonNull(heap);
             this.writes=Collections.unmodifiableList(new ArrayList<>(writes));this.unresolved=unresolved;this.guard=Objects.requireNonNull(guard);
@@ -50,6 +55,7 @@ final class CallEffects<V> {
         final ExceptionOutcome exception;
         final Map<Object,Boolean> assertionModes;
         final IdentityHeap.Transfer<V> transfer;
+        final Object domainEffect;
         Summary(boolean complete,Boolean booleanResult,List<Mutation<V>> mutations){this(complete,booleanResult,mutations,null);}
         Summary(boolean complete,Boolean booleanResult,List<Mutation<V>> mutations,Set<Object> exceptionLineage){
             this(complete,booleanResult,mutations,exceptionLineage,new ValueFacts(false,null,null,booleanResult));
@@ -62,6 +68,10 @@ final class CallEffects<V> {
             this(complete,booleanResult,mutations,exception,returnFacts,packet,modes,IdentityHeap.Transfer.empty());
         }
         private Summary(boolean complete,Boolean booleanResult,List<Mutation<V>> mutations,ExceptionOutcome exception,ValueFacts returnFacts,boolean packet,Map<Object,Boolean> modes,IdentityHeap.Transfer<V> transfer){
+            this(complete,booleanResult,mutations,exception,returnFacts,packet,modes,transfer,null);
+        }
+        private Summary(boolean complete,Boolean booleanResult,List<Mutation<V>> mutations,ExceptionOutcome exception,ValueFacts returnFacts,boolean packet,Map<Object,Boolean> modes,IdentityHeap.Transfer<V> transfer,Object domainEffect){
+            this.domainEffect=domainEffect;
             this.transfer=Objects.requireNonNull(transfer);
             this.assertionModes=Collections.unmodifiableMap(new IdentityHashMap<>(modes));
             Set<Object> exceptionLineage=exception==null?null:exception.lineage;
@@ -126,9 +136,10 @@ final class CallEffects<V> {
         ExceptionOutcome exception=candidates.get(0).effects.exception;
         ValueFacts returnFacts=candidates.get(0).effects.returnFacts;
         IdentityHeap.Transfer<V> transfer=candidates.get(0).effects.transfer;
+        Object domainEffect=candidates.get(0).effects.domainEffect;
         Map<Object,Boolean> modes=new IdentityHashMap<>(candidates.get(0).effects.assertionModes);
         for(Outcome<V> candidate:candidates){
-            if(!candidate.effects.complete||!Objects.equals(exception,candidate.effects.exception)||!transfer.agrees(candidate.effects.transfer))return Outcome.unknown();
+            if(!candidate.effects.complete||!Objects.equals(exception,candidate.effects.exception)||!transfer.agrees(candidate.effects.transfer)||!Objects.equals(domainEffect,candidate.effects.domainEffect))return Outcome.unknown();
             modes.entrySet().removeIf(e->!Objects.equals(e.getValue(),candidate.effects.assertionModes.get(e.getKey())));
             if(!same(result,candidate.result))result=null;
             returnFacts=ValueFacts.agree(returnFacts,candidate.effects.returnFacts);
@@ -153,7 +164,7 @@ final class CallEffects<V> {
             }
             if(!same(initial.origin,write.value)||!initial.facts.equals(item.facts))agreedWrites.add(new Mutation<>(write.object,write.member,write.value,item.facts));
         }
-        return new Outcome<>(exception==null?result:null,new Summary<>(true,flag,agreedWrites,exception,returnFacts,true,modes,transfer));
+        return new Outcome<>(exception==null?result:null,new Summary<>(true,flag,agreedWrites,exception,returnFacts,true,modes,transfer,domainEffect));
     }
     /** Preserve genuinely different proven outcomes, including the same completion
      * kind with different final slots or evaluation-time return packets. An
@@ -190,7 +201,7 @@ final class CallEffects<V> {
         for(Outcome<V> next:alternatives){
             Map<Slot,Mutation<V>> writes=changes(next.effects,entry);
             if(writes==null)return Collections.emptyList();
-            if(!Objects.equals(first.receiverGuard,next.receiverGuard)||!first.guard.sameRestrictions(next.guard)||!same(first.result,next.result)||!Objects.equals(first.effects.exception,next.effects.exception)||!first.effects.returnFacts.equals(next.effects.returnFacts)||!Objects.equals(first.effects.booleanResult,next.effects.booleanResult)||!sameWrites(firstWrites,writes)||!first.effects.assertionModes.equals(next.effects.assertionModes)||!first.effects.transfer.agrees(next.effects.transfer))different=true;
+            if(!Objects.equals(first.receiverGuard,next.receiverGuard)||!first.guard.sameRestrictions(next.guard)||!same(first.result,next.result)||!Objects.equals(first.effects.exception,next.effects.exception)||!first.effects.returnFacts.equals(next.effects.returnFacts)||!Objects.equals(first.effects.booleanResult,next.effects.booleanResult)||!sameWrites(firstWrites,writes)||!first.effects.assertionModes.equals(next.effects.assertionModes)||!first.effects.transfer.agrees(next.effects.transfer)||!Objects.equals(first.effects.domainEffect,next.effects.domainEffect))different=true;
         }
         return different?Collections.unmodifiableList(alternatives):Collections.emptyList();
     }
@@ -232,6 +243,7 @@ final class CallEffects<V> {
             else branch.assertionModes.putAll(effect.assertionModes);
             if(!branch.feasible())continue;
             if(!apply(effect,branch.values))return Collections.emptyList();
+            if(effect.domainEffect!=null)branch.domainEffect=effect.domainEffect;
             if(tracking){
                 if(branch.mutations.size()+effect.mutations.size()>128)return Collections.emptyList();
                 branch.mutations.addAll(effect.mutations);branch.verifiedCalls++;
@@ -248,7 +260,7 @@ final class CallEffects<V> {
                          CallInputFacts inputFacts,Shape shape,boolean incomplete,IdentityHeap<V>.Roots entry){
         List<Exit<V>> exits=new ArrayList<>();
         if(entry!=null)for(FlowPath<V> path:paths)if(path.feasible())
-            exits.add(new Exit<>(path.completion,path.values,path.mutations,path.effectsUnknown||path.guardUnproven||!path.feasible(),InputGuard.capture(parameters,path,inputFacts),path.assertionModes));
+            exits.add(new Exit<>(path.completion,path.values,path.mutations,path.effectsUnknown||path.guardUnproven||!path.feasible(),InputGuard.capture(parameters,path,inputFacts),path.assertionModes,path.domainEffect));
         Summary<V> effects=entry==null?Summary.unknown():join(exits,shape,incomplete,entry);
         List<Outcome<V>> alternatives=entry!=null&&exits.size()>1?splitExits(exits,shape,incomplete,entry):Collections.emptyList();
         if(!alternatives.isEmpty())effects=Summary.unknown();
@@ -276,8 +288,9 @@ final class CallEffects<V> {
         boolean exceptional=firstCompletion.kind==FlowCompletion.Kind.THROW;
         ExceptionOutcome exception=exceptional?firstCompletion.exception:null;
         if(exceptional&&(exception==null||!exception.hasTypeEvidence()||!exception.secondaryComplete))return Summary.unknown();
+        Object domainEffect=exits.get(0).domainEffect;
         for(Exit<V> exit:exits){
-            if(exit.unresolved||exit.heap.failed())return Summary.unknown();
+            if(exit.unresolved||exit.heap.failed()||!Objects.equals(domainEffect,exit.domainEffect))return Summary.unknown();
             if(exceptional){if(exit.completion.kind!=FlowCompletion.Kind.THROW||!exception.equals(exit.completion.exception))return Summary.unknown();}
             else if(!exit.completion.normalMethodExit())return Summary.unknown();
         }
@@ -314,6 +327,6 @@ final class CallEffects<V> {
             if(exported==null||transfer!=null&&!transfer.agrees(exported))return Summary.unknown();
             transfer=exported;
         }
-        return new Summary<>(true,flag,published,exception,returnFacts,true,modes,transfer);
+        return new Summary<>(true,flag,published,exception,returnFacts,true,modes,transfer,domainEffect);
     }
 }

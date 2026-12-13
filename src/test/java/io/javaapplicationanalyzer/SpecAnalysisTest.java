@@ -25,7 +25,7 @@ public final class SpecAnalysisTest {
         check(invalid("\"\\u１２３４\""),"non-ASCII JSON escape digits rejected");
         check(JsonReader.parse("\"\\uD83D\\uDE00\"").equals("😀"),"paired surrogate escape accepted");
         Path temp=Files.createTempDirectory("jaa-spec-");try{Path root=Files.createDirectory(temp.resolve("source"));
-            put(root.resolve("Api.java"),"package sample; import org.springframework.web.bind.annotation.*; @RestController class Api { /** 원래 업무명 */ @GetMapping(\"/score\") Data score(@RequestParam int code){return null;} @GetMapping(\"/sourceOnly\") String sourceOnly(){return null;} @GetMapping(\"/page\") String page(@RequestParam int pageSize){return null;} } class Data { public int value; public String phone; }");
+            put(root.resolve("Api.java"),"package sample; import org.springframework.web.bind.annotation.*; @RestController class Api { /** 원래 업무명 */ @GetMapping(\"/score\") Data score(@RequestParam int code){return new Data();} @GetMapping(\"/sourceOnly\") String sourceOnly(){return null;} @GetMapping(\"/page\") String page(@RequestParam int pageSize){return null;} } class Data { public int value; public String phone; }");
             put(root.resolve("openapi.json"),"{\"openapi\":\"3.0.3\",\"paths\":{\"/score\":{\"get\":{\"summary\":\"신용정보 조회\",\"description\":\"신용평가 결과 조회\",\"tags\":[\"회원 관리\"],\"parameters\":[{\"name\":\"code\",\"in\":\"query\",\"required\":false,\"schema\":{\"type\":\"integer\"},\"description\":\"신용점수\",\"example\":\"SEEDED_SECRET_SPEC_001\"}],\"responses\":{\"200\":{\"content\":{\"application/json\":{\"schema\":{\"$ref\":\"#/components/schemas/Data\"}}}}}}},\"/page\":{\"get\":{\"parameters\":[{\"name\":\"pageSize\",\"in\":\"query\",\"required\":true,\"schema\":{\"type\":\"string\"}},{\"name\":\"extra\",\"in\":\"query\",\"schema\":{\"type\":\"string\"}}],\"responses\":{\"200\":{\"$ref\":\"https://example.invalid/remote.json\"}}}},\"/only\":{\"post\":{\"summary\":\"계좌정보 등록\",\"requestBody\":{\"content\":{\"application/json\":{\"schema\":{\"type\":\"object\",\"properties\":{\"creditScore\":{\"type\":\"integer\"}}}}}},\"responses\":{\"201\":{}}}}},\"components\":{\"schemas\":{\"Data\":{\"type\":\"object\",\"properties\":{\"value\":{\"type\":\"integer\",\"description\":\"신용점수\"},\"extra\":{\"type\":\"string\"}}}}}}");
             put(root.resolve("swagger.yml"),"swagger: '2.0'\npaths:\n  /legacy:\n    get:\n      summary: 이전 API\n      parameters:\n        - name: email\n          in: query\n          type: string\n      responses:\n        '200':\n          description: 성공\n");
             // 상대 로컬 참조는 실제 소속 파일을 기준으로 해석하고 루트 밖 참조는 열지 않는다.
@@ -61,6 +61,7 @@ public final class SpecAnalysisTest {
         Path temp=Files.createTempDirectory("jaa-spec-shapes-");
         try {
             Path src=Files.createDirectory(temp.resolve("input"));
+            FixtureAccess.publicRoutes(src);
             put(src.resolve("Api.java"),"import org.springframework.web.bind.annotation.*; @RestController class Api {"
                     +"@GetMapping(\"/parameters\") String a(){return \"ok\";}"
                     +"@GetMapping(\"/parameter\") String b(){return \"ok\";}"
@@ -101,6 +102,7 @@ public final class SpecAnalysisTest {
         Path temp=Files.createTempDirectory("jaa-request-contracts-");
         try{
             Path root=Files.createDirectory(temp.resolve("source"));
+            FixtureAccess.publicRoutes(root);
             put(root.resolve("Api.java"),"import org.springframework.web.bind.annotation.*; import jakarta.validation.constraints.*;"
                     +"@RestController class Api {"
                     +"@GetMapping(\"/number\") String number(@RequestParam int count){return \"ok\";}"
@@ -189,6 +191,7 @@ public final class SpecAnalysisTest {
             Path root=Files.createDirectory(temp.resolve("source"));
             List<String> synthetic=Arrays.asList("QaCheckA9vG3","QaCheckB7cZ5","QaCheckC6rW9","QaCheckD5xU7","QaCheckE4sT6",
                     "QAVouch8xZ2","QaHdr7xN4","QaCookie6yP","QaSpec4vM6");
+            FixtureAccess.publicRoutes(root);
             put(root.resolve("Api.java"),"import org.springframework.web.bind.annotation.*;"
                     +"import io.swagger.v3.oas.annotations.Operation;"
                     +"@RestController class Api {"

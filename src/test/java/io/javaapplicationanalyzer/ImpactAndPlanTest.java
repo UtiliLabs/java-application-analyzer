@@ -64,7 +64,7 @@ public final class ImpactAndPlanTest {
             check(list(model.get("reverseImpact")).stream().anyMatch(v->v.get("targetId").equals(shared.get("targetId"))&&v.get("apiCount").toString().equals("2")),"serialized reverse group");
             check(list(model.get("detailRecords")).stream().anyMatch(v->map(v.get("source")).containsKey("TEST_CASES")),"detail contains test plans");
             String html=new String(Files.readAllBytes(out.resolve("index.html")),StandardCharsets.UTF_8);check(html.contains(shared.get("targetId").toString())&&html.contains("TYPE_MISMATCH"),"HTML same impact and case identifiers");
-            check(Files.exists(out.resolve("01-API-Analysis.xlsx"))&&Files.exists(out.resolve("02-Analysis-Details.xlsx")),"both Excel books created");
+            check(Files.exists(out.resolve("01-API-Analysis.xlsx"))&&Files.notExists(out.resolve("02-Analysis-Details.xlsx")),"single Excel API book created");
             Files.write(source.resolve("Dispatch.java"),("package example; import org.springframework.web.bind.annotation.*; import org.springframework.stereotype.Service; import java.security.MessageDigest; "
                 +"import org.springframework.beans.factory.annotation.*; import org.springframework.context.annotation.*; "
                 +"@RestController class Dispatch { @Autowired @Qualifier(\"dispatch-label\") Contract service; @Autowired @Qualifier(\"alternative-label\") Contract secondary; "

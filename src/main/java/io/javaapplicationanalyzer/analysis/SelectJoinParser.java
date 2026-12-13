@@ -114,13 +114,47 @@ final class SelectJoinParser {
         if(accept("UPDATE")){
             changeKind="U";changeTarget=table();expect("SET");
             do{Use target=column("수정");String destination=resolveColumn(target);if(destination==null||!changeColumns.add(upper(destination)))throw invalid();expect("=");
-                if(pos>=tokens.size())throw invalid();String token=tokens.get(pos);
-                if(token.startsWith("#{")||SqlLexicalInput.positional(token)||SqlLexicalInput.literal(token)){pos++;writes.add(new Write(destination,"수정",token));}
-                else {Use source=column("수정 원천");String origin=resolveColumn(source);if(origin==null)throw invalid();uses.add(source);writes.add(new Write(destination,"수정",origin));}
+                writes.add(new Write(destination,"수정",updateValue(0)));
             }while(accept(","));
         }else {expect("DELETE");expect("FROM");changeKind="D";changeTarget=table();}
         if(accept("WHERE")){where=true;condition(changeKind.equals("D")?"삭제 조건":simpleRole?"조건":"WHERE 조건");}
         if(uses.stream().anyMatch(use->resolveColumn(use)==null))throw invalid();
+    }
+    /** 유한 산술 갱신의 컬럼과 WHERE 순번은 유지하고 산술 값을 단일 바인딩으로 간주하지 않는다. */
+    private String updateValue(int depth){
+        if(depth>8)throw new SqlAnalysisLimit("SQL_EXPRESSION_DEPTH_LIMIT",8);
+        String direct=updateOperand(depth);
+        boolean arithmetic=direct.isEmpty();
+        while(peek("+")||peek("-")||peek("*")||peek("/")){
+            pos++;
+            updateOperand(depth);
+            arithmetic=true;
+        }
+        if(arithmetic)notes.add("UPDATE 산술식의 입력과 최종 값 관계 미확정");
+        return arithmetic?"":direct;
+    }
+    private String updateOperand(int depth){
+        if(accept("(")){
+            String value=updateValue(depth+1);
+            expect(")");
+            return value;
+        }
+        if(accept("+")||accept("-")){
+            if(depth>=8)throw new SqlAnalysisLimit("SQL_EXPRESSION_DEPTH_LIMIT",8);
+            updateOperand(depth+1);
+            return "";
+        }
+        if(pos>=tokens.size())throw invalid();
+        String token=tokens.get(pos);
+        if(token.startsWith("#{")||SqlLexicalInput.positional(token)||SqlLexicalInput.literal(token)){
+            pos++;
+            return token;
+        }
+        Use source=column("수정 원천");
+        String origin=resolveColumn(source);
+        if(origin==null||source.column.equals("*"))throw invalid();
+        uses.add(source);
+        return origin;
     }
     /** 두 명시 테이블의 동등 JOIN 조건, MATCHED UPDATE와 NOT MATCHED INSERT의 유한 패턴을 해석한다. */
     private void merge(){

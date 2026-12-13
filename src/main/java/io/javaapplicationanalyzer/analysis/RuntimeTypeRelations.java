@@ -229,7 +229,7 @@ final class RuntimeTypeRelations {
         if(target.endsWith("[]")&&actual.endsWith("[]"))return sameArgument(tu,target.substring(0,target.length()-2),au,actual.substring(0,actual.length()-2),depth+1);
         if(target.endsWith("[]")||actual.endsWith("[]"))return Relation.NO;
         Object t=symbol(tu,target),a=symbol(au,actual);
-        if(t==null||a==null)return Relation.UNKNOWN;
+        if(t==null||a==null)return externalIdentity(tu,target,au,actual,t,a);
         if(!t.equals(a))return Relation.NO;
         List<String> left=DeclaredTypeResolver.typeArguments(target),right=DeclaredTypeResolver.typeArguments(actual);
         if(left==null||right==null)return left==null&&right==null?Relation.YES:Relation.UNKNOWN;
@@ -268,7 +268,7 @@ final class RuntimeTypeRelations {
         Object t=ta?null:symbol(tu,target),a=aa?null:symbol(au,actual);
         if(aa){if(t==null)return Relation.UNKNOWN;return t.equals("java.lang.Object")||t.equals("java.lang.Cloneable")||t.equals("java.io.Serializable")?Relation.YES:Relation.NO;}
         if(ta)return a==null?Relation.UNKNOWN:Relation.NO;
-        if(t==null||a==null)return Relation.UNKNOWN;
+        if(t==null||a==null)return externalIdentity(tu,target,au,actual,t,a);
         if(t instanceof String&&!primitive(target)&&!PlatformTypeHierarchy.validUse((String)t,target)||a instanceof String&&!primitive(actual)&&!PlatformTypeHierarchy.validUse((String)a,actual))return Relation.UNKNOWN;
         if(target.contains("<")){
             String projected=t instanceof String?projectStandard(tu,target,au,actual):a instanceof Type?TypeEnvironment.project(resolver,(Type)a,actual,(Type)t):null;
@@ -300,6 +300,13 @@ final class RuntimeTypeRelations {
         }
         if(incomplete&&a instanceof Type&&TypeEnvironment.project(resolver,(Type)a,actual,(Type)t)!=null)return Relation.YES;
         return incomplete?Relation.UNKNOWN:Relation.NO;
+    }
+
+    /** 알려진 외부 선언의 동일성은 상속·런타임 구현 추정 없이 대조한다. */
+    private static Relation externalIdentity(Unit to,String target,Unit from,String actual,Object t,Object a){
+        if(t!=null||a!=null||to==null||from==null||target.contains("<")||actual.contains("<"))return Relation.UNKNOWN;
+        String left=to.resolve(target),right=from.resolve(actual);
+        return left.equals(right)&&to.knownExternal.contains(left)&&from.knownExternal.contains(right)?Relation.YES:Relation.UNKNOWN;
     }
 
     /** 종속 캡처의 상한과 교차 타입을 따라 같은 캡처 선언에 도달하는지 판정한다. */

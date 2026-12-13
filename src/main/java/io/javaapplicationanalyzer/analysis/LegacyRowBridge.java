@@ -88,6 +88,7 @@ final class LegacyRowBridge {
         target.activeFindingSeverity=source.activeFindingSeverity;
         target.consumesMedia=source.consumesMedia;
         target.bodyRequired=source.bodyRequired;
+        target.apiBoundary=source.apiBoundary;
         target.specBody=source.specBody;
         target.jsonConsumes=source.jsonConsumes;
         target.jsonProduces=source.jsonProduces;

@@ -33,9 +33,9 @@ public final class RequestProjection {
             RequestSample.Url target=RequestSample.buildUrl(source.testBase,source.path,source.pathValues,source.queryValues);
             address=target.value;
             if(source.eligible&&!bodyRejected&&!source.conflicting&&template.unresolved.size()==1&&!source.method.equals("ANY")){
-                unix=RequestSample.curlPayload(source.method,target,payload,source.headers,source.id,false);
-                windows=RequestSample.curlPayload(source.method,target,payload,source.headers,source.id,true);
-                request=PostmanSamples.Request.withPayload(source.id,source.declaration,source.method,template,payload,source.headers);
+                unix=RequestSample.curlPayload(source.method,target,payload,source.headers,source.fixedHeaders,source.id,false);
+                windows=RequestSample.curlPayload(source.method,target,payload,source.headers,source.fixedHeaders,source.id,true);
+                request=PostmanSamples.Request.withPayload(source.id,source.declaration,source.method,template,payload,source.headers,source.fixedHeaders);
                 files=payload!=null&&!payload.files(source.id).isEmpty();
             }
         }catch(IllegalArgumentException invalid){
@@ -54,7 +54,8 @@ public final class RequestProjection {
         if(bodyTooLong)ready(row,"합성 본문 제한 초과 또는 매체 구성 미해결");
         ready(row,"테스트 주소·인증·업무값 확인 필요. GET 포함 부작용 확인. 합성 샘플");
         if(postman==null){
-            if(!source.conflicting)ready(row,"완전한 요청 구성 미해결 — Postman/cURL 미생성");
+            if("HEAD".equals(source.method)&&(source.jsonBody!=null||source.payload!=null))ready(row,"HEAD 요청 본문 미지원 — Postman/cURL 미생성");
+            else if(!source.conflicting)ready(row,"완전한 요청 구성 미해결 — Postman/cURL 미생성");
             return;
         }
         row.put("POSTMAN_ID",source.id);
@@ -78,7 +79,7 @@ public final class RequestProjection {
             row.requestPayload=request.payload;
             request.apply(row);
         }
-        if(row.responseStructure!=null)row.put("RESPONSE_SAMPLE",Json.text(row.responseStructure));
+        if(row.responseStructure!=null&&(row.apiBoundary==null||row.apiBoundary.responseBody!=io.javaapplicationanalyzer.model.ApiBoundary.Body.NONE&&row.apiBoundary.responseBody!=io.javaapplicationanalyzer.model.ApiBoundary.Body.UNKNOWN))row.put("RESPONSE_SAMPLE",Json.text(row.responseStructure));
         if(row.specParameters.isEmpty()&&row.get("ROW_TYPE").equals("API"))
             row.specParameters.addAll(OpenApiSamples.parameters(row.fieldFacts));
         // 레거시 행을 다시 투영할 때도 형식별 필드 순서를 유지한다.

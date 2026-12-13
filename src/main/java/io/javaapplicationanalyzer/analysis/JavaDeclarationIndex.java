@@ -60,14 +60,14 @@ final class JavaDeclarationIndex {
             if(nested.getModifiers().getFlags().contains(io.javaapplicationanalyzer.analysis.syntax.Syntax.Modifier.STATIC)||c.getKind()==Tree.Kind.INTERFACE||c.getKind()==Tree.Kind.ANNOTATION_TYPE||Arrays.asList("INTERFACE","ENUM","ANNOTATION_TYPE","RECORD").contains(kind))collectTypes(u,nested,name+"."+nested.getSimpleName(),pending,depth+1);
         }
     }
-    private final ProjectStructure project;
+    private final ModuleVisibility project;
     private final Set<String> externalTypes;
     private final Map<String,List<Type>> byName=new HashMap<>();
     private final List<Type> ordered=new ArrayList<>();
     private final Map<MethodTree,Type> methodOwners=new IdentityHashMap<>();
     private final Map<SourceFile.Scope,Map<String,Map<String,List<Type>>>> scopes=new EnumMap<>(SourceFile.Scope.class);
     private boolean sealed;
-    JavaDeclarationIndex(ProjectStructure project,Set<String> externalTypes){this.project=Objects.requireNonNull(project);this.externalTypes=Collections.unmodifiableSet(new HashSet<>(externalTypes));}
+    JavaDeclarationIndex(ModuleVisibility project,Set<String> externalTypes){this.project=Objects.requireNonNull(project);this.externalTypes=Collections.unmodifiableSet(new HashSet<>(externalTypes));}
     /** 파일 전체 파싱에 성공한 뒤 한 번만 선언을 등록한다. */
     void add(SourceFile file,List<JavaAstParser.Parsed> parsedUnits){
         if(sealed)throw new IllegalStateException("sealed index");List<Type> pending=new ArrayList<>();

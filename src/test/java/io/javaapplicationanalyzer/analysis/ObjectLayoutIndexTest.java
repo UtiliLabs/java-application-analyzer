@@ -21,11 +21,11 @@ public final class ObjectLayoutIndexTest {
             Files.write(root.resolve("A.java"),source.getBytes(StandardCharsets.UTF_8));
             Settings settings=Settings.defaults();Inventory inventory=new SourceScanner().scan(root,settings);
             ProjectStructure project=new ProjectStructure(settings);project.analyzeSemantic(inventory,new ArrayList<>());
-            JavaDeclarationIndex declarations=new JavaDeclarationIndex(project,Collections.emptySet());
-            SourceFile file=inventory.files.get(0);declarations.add(file,JavaAstParser.parse(file,settings));declarations.seal();
+            JavaDeclarationIndex declarations=new JavaDeclarationIndex(project.visibility(),Collections.emptySet());
+            SourceFile file=inventory.files.get(0);declarations.add(file,JavaAstParser.parse(file,settings.maxFileBytes,settings::decode));declarations.seal();
             DeclaredTypeResolver declaredTypes=new DeclaredTypeResolver(declarations);
-            InvocationResolver types=new InvocationResolver(declarations,declaredTypes,settings);
-            types.bindHierarchy(new TypeHierarchy(declarations,settings));ObjectLayoutIndex index=new ObjectLayoutIndex(declarations,types);
+            InvocationResolver types=new InvocationResolver(declarations,declaredTypes,new ResolutionLimits(settings.maxCallDepth,settings.maxPathsPerEntry));
+            types.bindHierarchy(new TypeHierarchy(declarations,new ResolutionLimits(settings.maxCallDepth,settings.maxPathsPerEntry)));ObjectLayoutIndex index=new ObjectLayoutIndex(declarations,types);
             Type scope=declarations.types().get(0);ObjectLayoutIndex.Layout plain=index.allocation(scope.u,"demo.Plain");
             check(plain!=null,"plain allocation");check(plain==index.allocation(scope.u,"demo.Plain"),"same immutable cached identity");
             check(plain.fields.keySet().equals(new LinkedHashSet<>(Arrays.asList("phone","age"))),"only instance slots");

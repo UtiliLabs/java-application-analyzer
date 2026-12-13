@@ -118,6 +118,10 @@ final class ResponseRuleCoverage {
         else publish(target,row,!flowIncomplete&&method.getBody()!=null&&data.complete(methodReturns.get(method)));
         if(data.risk()&&settings.enabled(EXCESS_RULE))SecurityRules.link(row,SecurityRules.candidateEntry(EXCESS_RULE,location,row.get("ENTRY_ID")+":response",scope));
     }
+    boolean responseResolved(MethodTree method,SemanticEntry row){
+        List<ReturnTree> sites=methodReturns.get(method);
+        return sites!=null&&row.responseData.complete(sites);
+    }
     Collection<RuleSiteFact> sites(){Map<String,RuleSiteFact> result=new TreeMap<>(observed);for(List<Target> targets:methods.values())for(Target target:targets){RuleSiteFact site=fact(target,false);result.putIfAbsent(site.id,site);}for(Target target:responseDeclarations.values()){RuleSiteFact site=fact(target,false);result.putIfAbsent(site.id,site);}return Collections.unmodifiableCollection(result.values());}
     Map<String,RuleScopeProof> proofs(boolean inputComplete){Map<String,RuleScopeProof> result=new TreeMap<>();result.put(HTML_RULE,new RuleScopeProof(HTML_RULE,"EXPLICIT_SPRING_MAPPING_RETURN_DECLARATIONS",expected,inputComplete&&!incomplete));result.put(EXCESS_RULE,new RuleScopeProof(EXCESS_RULE,"EXPLICIT_SPRING_RESPONSE_DECLARATIONS",expectedExcess,inputComplete&&!incomplete));return Collections.unmodifiableMap(result);}
 }

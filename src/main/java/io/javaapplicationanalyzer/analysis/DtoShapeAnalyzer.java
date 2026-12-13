@@ -66,8 +66,18 @@ final class DtoShapeAnalyzer {
                 String name=beanName(method,direction);
                 boolean visible=name!=null&&(direction==Direction.REQUEST||method.getModifiers().getFlags().contains(Modifier.PUBLIC)
                         ||t.u.ann(method.getModifiers(),"com.fasterxml.jackson.annotation.JsonProperty")!=null);
-                if(complexJackson(t.u,method.getModifiers())||visible&&!hasBackingField(root,name)){
+                if(complexJackson(t.u,method.getModifiers())){
                     complete=false;diagnostics.add("DTO 독립 접근자 또는 직렬화 재정의 미해결 / "+t.u.loc(method));
+                } else if(visible&&!hasBackingField(root,name)&&!overridden(root,t,method,direction)){
+                    AccessorProperty property=independentProperty(t,method,name,direction);
+                    if(property==null){complete=false;diagnostics.add("DTO 독립 접근자 이름 또는 접근 제한 미해결 / "+t.u.loc(method));}
+                    else if(!property.wire.isEmpty()&&!ignored.contains(property.wire)){
+                        fields.add(new DtoField(use,property,property.wire));
+                        if(t.u.ann(method.getModifiers(),"com.fasterxml.jackson.annotation.JsonProperty")==null){
+                            complete=false;
+                            diagnostics.add("DTO 독립 접근자 효과 미해결 / "+t.u.loc(method));
+                        }
+                    }
                 }
                 continue;
             }
@@ -102,6 +112,58 @@ final class DtoShapeAnalyzer {
             fields.add(new DtoField(use,v,n));
         }
         return complete;
+    }
+    private boolean overridden(DtoUse root,Type owner,MethodTree method,Direction direction){
+        Set<Type> visited=new HashSet<>();
+        String property=beanName(method,direction);
+        for(DtoUse current=root;current!=null&&current.owner!=owner&&visited.size()<9&&visited.add(current.owner);current=parent(current)){
+            if(current.owner.methods.stream().anyMatch(candidate->property.equals(beanName(candidate,direction))))return true;
+        }
+        return false;
+    }
+    private static AccessorProperty independentProperty(Type owner,MethodTree method,String name,Direction direction){
+        AnnotationTree property=owner.u.ann(method.getModifiers(),"com.fasterxml.jackson.annotation.JsonProperty");
+        AnnotationTree ignore=owner.u.ann(method.getModifiers(),"com.fasterxml.jackson.annotation.JsonIgnore");
+        ExpressionTree ignored=AnnotationValues.argument(ignore,"value");
+        if(ignore!=null){
+            if(ignored==null||Boolean.TRUE.equals(literalValue(ignored)))return new AccessorProperty(method,name,"",direction);
+            if(!Boolean.FALSE.equals(literalValue(ignored)))return null;
+        }
+        ExpressionTree access=AnnotationValues.argument(property,"access");
+        Access mode=access==null?Access.AUTO:accessMode(owner.u,access);
+        if(mode==null)return null;
+        if(direction==Direction.REQUEST&&mode==Access.READ_ONLY||direction==Direction.RESPONSE&&mode==Access.WRITE_ONLY)
+            return new AccessorProperty(method,name,"",direction);
+        ExpressionTree alias=AnnotationValues.argument(property,"value");
+        String wire=literal(alias);
+        if(alias!=null&&wire==null)return null;
+        if(wire==null||wire.isEmpty())wire=name;
+        return wire.length()<=200&&!wire.matches(".*[\\p{Cntrl}].*")&&WireNamePolicy.safe(wire)
+                ?new AccessorProperty(method,name,wire,direction):null;
+    }
+    private static Object literalValue(ExpressionTree expression){
+        return expression instanceof LiteralTree?((LiteralTree)expression).getValue():null;
+    }
+    /** 접근자 선언 위치와 방향별 타입을 기존 DTO 필드 소비 경계로 전달한다. */
+    private static final class AccessorProperty implements VariableTree {
+        final MethodTree method;
+        final String name,wire;
+        final Tree type;
+        AccessorProperty(MethodTree method,String name,String wire,Direction direction){
+            this.method=method;this.name=name;this.wire=wire;
+            type=direction==Direction.REQUEST?method.getParameters().get(0).getType():method.getReturnType();
+        }
+        public Kind getKind(){return Kind.VARIABLE;}
+        public List<Tree> children(){return Collections.singletonList(type);}
+        public long offset(){return method.offset();}
+        public long line(){return method.line();}
+        public String doc(){return method.doc();}
+        public ModifiersTree getModifiers(){return method.getModifiers();}
+        public String getName(){return name;}
+        public Tree getType(){return type;}
+        public ExpressionTree getInitializer(){return null;}
+        public boolean isVarArgs(){return false;}
+        public boolean isRecordComponent(){return false;}
     }
     private boolean hasBackingField(DtoUse root,String name){
         Set<Type> visited=new HashSet<>();

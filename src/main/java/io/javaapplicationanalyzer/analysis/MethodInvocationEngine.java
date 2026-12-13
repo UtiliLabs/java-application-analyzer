@@ -14,6 +14,8 @@ final class MethodInvocationEngine {
         default Map<String,String> typeBindings(){return Collections.emptyMap();}
         default Map<String,String> receiverFields(){return Collections.emptyMap();}
         default boolean closedStaticInitialization(){return false;}
+        default boolean tracksDomainEffects(){return false;}
+        default void exited(FlowPath<V> path){}
         MethodExecutionEngine<V> engine();
         void limit();
         void cycle();
@@ -44,13 +46,14 @@ final class MethodInvocationEngine {
             if(summarize&&receiverBound&&shape==CallEffects.Shape.UNKNOWN){
                 shape=plan.effect(method,domain.receiverFields());
             }
+            if(summarize&&shape==CallEffects.Shape.UNKNOWN&&domain.tracksDomainEffects())shape=CallEffects.Shape.TRACKED_WRITE;
             state.trackEffects=shape==CallEffects.Shape.TRACKED_WRITE;
             long previousUnresolved=state.unresolvedEffects;
             int startSteps=state.steps;
             long beforeIncomplete=state.incompleteEpoch;
             IdentityHeap<V>.Roots entry=summarize?values.heap().roots(supplied):null;
             // 재사용 가능한 요약은 경로별 부가 진단·할당·호출이 없는 실행 결과다. 조건 표시 문구는 키에서 제외한다.
-            ExactCallCache.Key<V> cacheKey=summarize&&depth>0&&supplied instanceof IdentityHeap.Roots&&plan.replayable&&domain.typeBindings().isEmpty()&&(frame.previousPath==null||frame.previousPath.assertionModes.isEmpty()&&!frame.previousPath.uncertainReachability)
+            ExactCallCache.Key<V> cacheKey=summarize&&depth>0&&supplied instanceof IdentityHeap.Roots&&plan.replayable&&!domain.tracksDomainEffects()&&domain.typeBindings().isEmpty()&&(frame.previousPath==null||frame.previousPath.domainEffect==null&&frame.previousPath.assertionModes.isEmpty()&&!frame.previousPath.uncertainReachability)
                     ?new ExactCallCache.Key<>(method,state.conditionTarget,entry.versionStamp(),depth,supplied,inputs,state.active):null;
             if(cacheKey!=null){
                 ExactCallCache.Summary<V,CallEffects.Mutation<V>> cached=state.callCache.get(cacheKey);
@@ -67,7 +70,10 @@ final class MethodInvocationEngine {
             List<FlowPath<V>> paths=state.execution.run(method.getBody().getStatements(),Collections.singletonList(initial),0);
             MethodExecutionEngine.ExitEvidence exits=MethodExecutionEngine.exits(paths,requiresReturn);
             if(!exits.pathsComplete)state.markIncomplete();
-            for(FlowPath<V> path:paths)if(path.feasible()&&path.returned())domain.returned(path);
+            for(FlowPath<V> path:paths)if(path.feasible()){
+                domain.exited(path);
+                if(path.returned())domain.returned(path);
+            }
             boolean incomplete=state.limited||state.flowIncomplete||state.unresolvedEffects!=previousUnresolved;
             if(state.limited){evidence=Evidence.LIMIT;return CallEffects.Outcome.unknown();}
             CallEffects.Outcome<V> outcome=values.effects().summarize(paths,method.getParameters(),inputs,shape,incomplete,entry);
@@ -75,7 +81,7 @@ final class MethodInvocationEngine {
             V agreed=outcome.result;
             if(outcome.alternatives.isEmpty()&&agreed==null&&paths.size()>1&&paths.stream().anyMatch(path->path.completion.value!=null))domain.differingReturns();
             evidence=exits.evidence(incomplete,false);
-            if(cacheKey!=null&&evidence==Evidence.BOUNDED&&effects.complete&&effects.transfer.isEmpty()&&effects.exception==null
+            if(cacheKey!=null&&evidence==Evidence.BOUNDED&&effects.complete&&effects.domainEffect==null&&effects.transfer.isEmpty()&&effects.exception==null
                     &&effects.returnFacts.exception==null&&effects.assertionModes.isEmpty()&&beforeIncomplete==state.incompleteEpoch
                     &&cacheable(supplied.values(),agreed,effects.mutations,domain)){
                 state.callCache.save(cacheKey,new ExactCallCache.Summary<>(agreed,effects.booleanResult,state.steps-startSteps,effects.mutations,effects.returnFacts));

@@ -70,6 +70,7 @@ final class SemanticGraph {
         private final RequestPayload requestPayload;
         private final io.javaapplicationanalyzer.request.SyntheticRequest syntheticRequest;
         private final List<FieldFact> fieldFacts;
+        private final ApiBoundary apiBoundary;
         private final Set<String> mapperCandidates,methodCandidates,issueIds;
         private final Map<String,MethodReference> reachableMethods;
         private final String entryMethodId;
@@ -118,6 +119,7 @@ final class SemanticGraph {
             requestPayload=source.requestPayload;
             syntheticRequest=source.syntheticRequest;
             fieldFacts=FrozenValues.list(source.fieldFacts);
+            apiBoundary=source.apiBoundary;
             mapperCandidates=FrozenValues.set(source.mapperCandidates);
             methodCandidates=FrozenValues.set(source.methodCandidates);
             reachableMethods=FrozenValues.map(source.reachableMethods);
@@ -181,6 +183,7 @@ final class SemanticGraph {
             row.activeFindingSeverity=activeFindingSeverity;
             row.consumesMedia=consumesMedia;
             row.bodyRequired=bodyRequired;
+            row.apiBoundary=apiBoundary;
             row.specBody=specBody;
             row.jsonConsumes=jsonConsumes;
             row.jsonProduces=jsonProduces;

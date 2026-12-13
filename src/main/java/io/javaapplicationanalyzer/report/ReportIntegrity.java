@@ -12,6 +12,8 @@ import java.util.*;
 
 /** 기존 분석 결과의 manifest와 실제 파일을 읽기 전용으로 대조한다. 분석 정확도나 전자서명을 검증하지 않는다. */
 public final class ReportIntegrity {
+    static final String XLSX_ROW_LIMIT="XLSX_ROW_LIMIT";
+    static final String EXPORT_IO="JAA_EXPORT_IO";
     private static final int MAX_MANIFEST_BYTES=10*1024*1024;
     private ReportIntegrity() { }
 
@@ -52,6 +54,7 @@ public final class ReportIntegrity {
         Object analysisStatus=document.containsKey("analysisStatus")?document.get("analysisStatus"):status;
         if(!(analysisStatus instanceof String)||!Arrays.asList("PARTIAL","COMPLETE","SUCCESS","FAILED").contains(analysisStatus)||(!"PARTIAL".equals(status)&&!status.equals(analysisStatus)))throw invalid();
         Map<String,String> expected=new LinkedHashMap<>();Set<String> folded=new HashSet<>();List<String> failed=new ArrayList<>();
+        boolean excelRecovery=false;
         // manifest는 신뢰할 수 없는 입력이다. 파일명·중복·해시 형식을 모두 검사한 뒤에만 파일을 읽는다.
         for(Object item:(List<?>)outputs){
             if(!(item instanceof Map))throw invalid();Map<?,?> entry=(Map<?,?>)item;
@@ -60,7 +63,10 @@ public final class ReportIntegrity {
             if(!safeName(n)||!folded.add(n.toLowerCase(Locale.ROOT)))throw invalid();
             Object outputStatus=entry.get("status");
             if("FAILED".equals(outputStatus)){
-                if(!"PARTIAL".equals(status)||entry.containsKey("sha256")||!"JAA_EXPORT_IO".equals(entry.get("errorCode")))throw invalid();
+                Object code=entry.get("errorCode");
+                boolean rowLimit=XLSX_ROW_LIMIT.equals(code)&&ApiOverview.FILE.equals(n);
+                if(!"PARTIAL".equals(status)||entry.containsKey("sha256")||!(EXPORT_IO.equals(code)||rowLimit))throw invalid();
+                excelRecovery|=rowLimit;
                 failed.add(n);continue;
             }
             if(!(hash instanceof String)||!((String)hash).matches("[a-f0-9]{64}"))throw invalid();
@@ -68,7 +74,7 @@ public final class ReportIntegrity {
             expected.put(n,(String)hash);
         }
         for(String required:Arrays.asList("analysis.log","diagnostics.json"))if(!expected.containsKey(required)&&!failed.contains(required))throw invalid();
-        if(expected.isEmpty())throw invalid();
+        if(expected.isEmpty()||excelRecovery&&!expected.containsKey("analysis-result.json"))throw invalid();
         if(!failed.isEmpty()&&(!(document.get("exitCode") instanceof Number)||!"3".equals(document.get("exitCode").toString())))throw invalid();
         int matched=0;List<String> problems=new ArrayList<>();
         for(String name:failed)if(Files.exists(root.resolve(name),LinkOption.NOFOLLOW_LINKS))problems.add(name+": failed output unexpectedly exists");

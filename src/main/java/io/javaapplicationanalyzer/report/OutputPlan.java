@@ -7,7 +7,7 @@ public final class OutputPlan {
     public static final Set<String> FORMATS=Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList("xlsx","json","postman","openapi","html")));
     public static final Set<String> REPORTS=Collections.unmodifiableSet(new LinkedHashSet<>(Arrays.asList("api","db","flow","security","privacy","diagnostics")));
     public final Set<String> formats,reports;
-    /** 기본은 Excel 2종·JSON·Postman·OpenAPI 전체이다. */
+    /** 기본은 Excel API 통합 분석·JSON·Postman·OpenAPI이다. */
     public OutputPlan(String format,String report){formats=parse(format==null?"xlsx,json,postman,openapi":format,FORMATS,false);reports=parse(report==null?"all":report,REPORTS,true);}
     /** 알 수 없는 형식, 빈 토큰을 거부하며 중복은 제거한다. */
     private static Set<String> parse(String raw,Set<String> allowed,boolean all){Set<String> values=new LinkedHashSet<>();for(String item:raw.split(",",-1)){String key=item.trim().toLowerCase(Locale.ROOT);if(all&&key.equals("all")){values.addAll(allowed);continue;}if(!allowed.contains(key))throw new IllegalArgumentException("출력 선택 오류");values.add(key);}return Collections.unmodifiableSet(values);}

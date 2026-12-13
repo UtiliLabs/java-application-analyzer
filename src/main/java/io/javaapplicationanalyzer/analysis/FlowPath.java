@@ -14,6 +14,8 @@ final class FlowPath<V> {
         boolean allocation(V value);
     }
     final ValueDomain<V> valueDomain;
+    // 불변 도메인 효과는 분기와 프레임 종료의 다른 상태와 함께 전달한다.
+    Object domainEffect;
     final IdentityHeap<V>.Roots values; final Map<String,String> receivers; final Set<String> locals=new HashSet<>(); final String condition; final Map<String,Boolean> booleans=new HashMap<>();
     final Map<String,IntegralRange> numbers=new HashMap<>();
     final Map<String,Number> floating=new HashMap<>();
@@ -60,7 +62,7 @@ final class FlowPath<V> {
     void abort(){completion=FlowCompletion.aborted();}
     FlowPath(ValueDomain<V> valueDomain,Map<String,V> v,Map<String,String> r,String c){this.valueDomain=Objects.requireNonNull(valueDomain);values=valueDomain.heap().roots(v);receivers=new HashMap<>(r);condition=c;}
     FlowPath<V> fork(String suffix){return copy(condition.isEmpty()?suffix:condition+" / "+suffix);}
-    private FlowPath<V> copy(String label){FlowPath<V> next=new FlowPath<>(valueDomain,values,receivers,label);next.booleans.putAll(booleans);next.numbers.putAll(numbers);next.floating.putAll(floating);next.exceptions.putAll(exceptions);next.boxes.putAll(boxes);next.domain=domain;next.stableInputs=stableInputs;next.typeBindings=typeBindings;next.guardUnproven=guardUnproven;next.uncertainReachability=uncertainReachability;next.impossible=impossible;next.locals.addAll(locals);next.patternBindings.putAll(patternBindings);next.referenceFacts.putAll(referenceFacts);next.runtimeTypes.putAll(runtimeTypes);next.bindingRevisions.putAll(bindingRevisions);next.assertionModes.putAll(assertionModes);next.mutations.addAll(mutations);next.effectsUnknown=effectsUnknown;next.verifiedCalls=verifiedCalls;next.legacyDirect=false;next.directStep=directStep;next.completion=completion;return next;}
+    private FlowPath<V> copy(String label){FlowPath<V> next=new FlowPath<>(valueDomain,values,receivers,label);next.booleans.putAll(booleans);next.numbers.putAll(numbers);next.floating.putAll(floating);next.exceptions.putAll(exceptions);next.boxes.putAll(boxes);next.domain=domain;next.domainEffect=domainEffect;next.stableInputs=stableInputs;next.typeBindings=typeBindings;next.guardUnproven=guardUnproven;next.uncertainReachability=uncertainReachability;next.impossible=impossible;next.locals.addAll(locals);next.patternBindings.putAll(patternBindings);next.referenceFacts.putAll(referenceFacts);next.runtimeTypes.putAll(runtimeTypes);next.bindingRevisions.putAll(bindingRevisions);next.assertionModes.putAll(assertionModes);next.mutations.addAll(mutations);next.effectsUnknown=effectsUnknown;next.verifiedCalls=verifiedCalls;next.legacyDirect=false;next.directStep=directStep;next.completion=completion;return next;}
 
     /** 평가를 마친 입력으로 메서드와 생성자의 지역 프레임을 동일하게 초기화한다. */
     void initializeFrame(MethodTree method,MethodShape plan,Map<String,String> bindings,CallInputFacts inputs,
@@ -69,6 +71,7 @@ final class FlowPath<V> {
         typeBindings=bindings;
         if(caller!=null){
             assertionModes.putAll(caller.assertionModes);
+            domainEffect=caller.domainEffect;
             uncertainReachability=caller.uncertainReachability;
         }
         inputs.seed(this,plan.stableFlags);
@@ -103,7 +106,7 @@ final class FlowPath<V> {
 
     /** 호출자의 지역 바인딩과 실제 종료의 Heap·효과를 결합한다. */
     FlowPath<V> resumeFrame(FlowPath<V> exit,boolean unprojectedGuard){
-        FlowPath<V> next=copy(exit.condition);next.values.adopt(exit.values);
+        FlowPath<V> next=copy(exit.condition);next.values.adopt(exit.values);next.domainEffect=exit.domainEffect;
         next.assertionModes.putAll(exit.assertionModes);next.mutations.addAll(exit.mutations);next.effectsUnknown|=exit.effectsUnknown;
         next.verifiedCalls+=exit.verifiedCalls;next.guardUnproven|=exit.guardUnproven||unprojectedGuard;
         next.uncertainReachability|=exit.uncertainReachability;next.impossible|=exit.impossible;next.completion=exit.completion;
@@ -111,7 +114,7 @@ final class FlowPath<V> {
     }
 
     static <V> boolean equivalent(FlowPath<V> a,FlowPath<V> b){
-        if(a.uncertainReachability!=b.uncertainReachability)return false;
+        if(a.uncertainReachability!=b.uncertainReachability||!Objects.equals(a.domainEffect,b.domainEffect))return false;
         if(a.valueDomain!=b.valueDomain||a.values.failed()!=b.values.failed()||a.completion.kind!=b.completion.kind||!a.stableInputs.equals(b.stableInputs)||!a.typeBindings.equals(b.typeBindings)||a.guardUnproven!=b.guardUnproven||a.impossible!=b.impossible||!a.receivers.equals(b.receivers)||!a.locals.equals(b.locals)||!a.booleans.equals(b.booleans)||!Objects.equals(a.domain,b.domain)||!a.numbers.equals(b.numbers)||!a.floating.equals(b.floating)||!a.exceptions.equals(b.exceptions)||!a.boxes.equals(b.boxes)||!a.referenceFacts.equals(b.referenceFacts)||!a.runtimeTypes.equals(b.runtimeTypes)||!a.assertionModes.equals(b.assertionModes)||!a.patternBindings.equals(b.patternBindings)||a.effectsUnknown!=b.effectsUnknown||a.mutations.size()!=b.mutations.size()||!a.values.keySet().equals(b.values.keySet()))return false;
         for(int i=0;i<a.mutations.size();i++)if(!a.valueDomain.effects().agrees(a.mutations.get(i),b.mutations.get(i)))return false;
         for(String key:a.values.keySet())if(!a.valueDomain.equivalent(a.values.get(key),b.values.get(key)))return false;return a.values.sameSlotFacts(b.values);

@@ -32,7 +32,7 @@ public final class OutputDirectory {
         requireSeparate(SourceFile.checkedRealPath(root), resolved);
         if (existing.equals(target)) {
             try (DirectoryStream<Path> ds = Files.newDirectoryStream(resolved)) {
-                if (ds.iterator().hasNext()) throw new InvalidOutputPath("기존 결과가 있는 출력 경로입니다.");
+                if (ds.iterator().hasNext()) throw new InvalidOutputPath("OUTPUT_NOT_EMPTY","기존 결과가 있는 출력 경로입니다.");
             }
         }
         return resolved;
@@ -60,18 +60,19 @@ public final class OutputDirectory {
     private static void requireDirectory(Path cursor) throws IOException {
         BasicFileAttributes found = attributes(cursor);
         if (!found.isDirectory() || found.isOther()) {
-            throw new InvalidOutputPath("출력 경로는 링크가 없는 디렉터리여야 합니다.");
+            throw new InvalidOutputPath("OUTPUT_TYPE","출력 경로는 링크가 없는 디렉터리여야 합니다.");
         }
     }
     private static void requireSeparate(Path root, Path target) {
         if (target.startsWith(root) || root.startsWith(target)) {
-            throw new InvalidOutputPath("출력 경로는 입력과 분리해야 합니다.");
+            throw new InvalidOutputPath("OUTPUT_OVERLAP","출력 경로는 입력과 분리해야 합니다.");
         }
     }
     /** 출력 경로 검증 실패를 분석기 내부의 IllegalArgumentException과 구분한다. */
     public static final class InvalidOutputPath extends IllegalArgumentException {
         private static final long serialVersionUID = 1L;
-        private InvalidOutputPath(String message) { super(message); }
+        public final String code;
+        private InvalidOutputPath(String code,String message) { super(message); this.code=code; }
     }
     public static final class CleanupFailure extends IOException {
         private static final long serialVersionUID = 1L;

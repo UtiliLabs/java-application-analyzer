@@ -28,7 +28,7 @@ jobs:
           distribution: temurin
           java-version: ${{ matrix.java }}
           problem-matcher: true
-      - name: Runtime JAR smoke test
+      - name: Runtime JAR and Java 8/11/17/21 target syntax
         run: java -cp build/bootstrap/harness RuntimeSmoke
       - name: Check deployment ref
         if: github.event_name == 'push' && github.event.deleted == false && matrix.os == 'ubuntu-latest' && matrix.java == '21'

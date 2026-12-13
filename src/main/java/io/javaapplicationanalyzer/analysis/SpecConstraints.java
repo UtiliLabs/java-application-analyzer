@@ -20,6 +20,50 @@ final class SpecConstraints {
 
     static SpecConstraints read(Map<String,Object> schema,boolean protectedInput,boolean modern,
                                 Function<Object,Map<String,Object>> resolve,int depth){
+        return read(schema,protectedInput,modern,resolve,depth,new int[]{128});
+    }
+
+    /** 분기와 배열 항목이 같은 예산을 공유하므로 순환 참조나 중첩 조합을 무한 확장하지 않는다. */
+    private static SpecConstraints read(Map<String,Object> schema,boolean protectedInput,boolean modern,
+                                        Function<Object,Map<String,Object>> resolve,int depth,int[] left){
+        if(depth>8||--left[0]<0)return unknown();
+        if(schema.containsKey("allOf")){
+            Object raw=schema.get("allOf");
+            if(!(raw instanceof List)||((List<?>)raw).isEmpty()||((List<?>)raw).size()>32)return unknown();
+            Map<String,Object> base=new LinkedHashMap<>(schema);
+            base.remove("allOf");
+            List<Map<String,Object>> branches=new ArrayList<>();
+            for(Object item:(List<?>)raw){
+                Map<String,Object> branch=resolve.apply(item);
+                if(branch==null||branch.isEmpty())return unknown();
+                branches.add(branch);
+                if(branch.containsKey("type"))base.putIfAbsent("type",branch.get("type"));
+            }
+            SpecConstraints result=read(base,protectedInput,modern,resolve,depth+1,left);
+            if(!result.complete||!Arrays.asList("integer","number","boolean","string").contains(result.shape.kind))return unknown();
+            for(Map<String,Object> branch:branches){
+                Map<String,Object> typed=new LinkedHashMap<>(branch);
+                typed.putIfAbsent("type",result.shape.kind);
+                SpecConstraints next=read(typed,protectedInput,modern,resolve,depth+1,left);
+                if(!next.complete)return next;
+                WireShape combined="integer".equals(next.shape.kind)?merge(next.shape,result.shape):merge(result.shape,next.shape);
+                if(combined==null)return conflict();
+                result=new SpecConstraints(combined,true);
+            }
+            return result;
+        }
+        if(schema.containsKey("const")){
+            Object item=schema.get("const");
+            if(!modern||protectedInput||item==null)return unknown();
+            Object choices=schema.get("enum");
+            if(schema.containsKey("enum")&&(!(choices instanceof List)||((List<?>)choices).size()>128
+                    ||((List<?>)choices).stream().noneMatch(choice->equalValue(item,choice))))return conflict();
+            Map<String,Object> fixed=new LinkedHashMap<>(schema);
+            fixed.remove("const");
+            fixed.putIfAbsent("type",item instanceof String?"string":item instanceof Boolean?"boolean":item instanceof Number?"number":"");
+            fixed.put("enum",Collections.singletonList(item));
+            schema=fixed;
+        }
         if(depth<=8&&(schema.containsKey("oneOf")||schema.containsKey("anyOf")))
             return finiteChoice(schema,protectedInput,resolve);
         String kind=Objects.toString(schema.get("type"),"");
@@ -29,6 +73,7 @@ final class SpecConstraints {
         String format=Objects.toString(schema.get("format"),"");
         boolean supported=Arrays.asList("","int32","int64","float","double","email","date","date-time","uuid","binary","password").contains(format)
                 &&Collections.disjoint(schema.keySet(),Arrays.asList("multipleOf","not","contains","prefixItems","uniqueItems","minProperties","maxProperties",
+                    "unevaluatedProperties","unevaluatedItems","propertyNames","minContains","maxContains","contentSchema","$dynamicRef","$recursiveRef",
                     "dependentRequired","dependentSchemas","if","then","else","additionalProperties","patternProperties","oneOf","anyOf"));
         if(kind.equals("file")){kind="string";format="binary";}
         List<Constraint> limits=new ArrayList<>();
@@ -62,16 +107,25 @@ final class SpecConstraints {
                 }
             }
             if(kind.equals("array")){
-                SpecConstraints items=read(resolve.apply(schema.get("items")),protectedInput,modern,resolve,depth+1);
+                SpecConstraints items=read(resolve.apply(schema.get("items")),protectedInput,modern,resolve,depth+1,left);
                 element=items.shape;supported&=items.complete;
             }
         }catch(IllegalArgumentException|ArithmeticException invalid){supported=false;}
         WireShape result=WireShape.spec(kind,format,element,limits,choices,patterns);
         if(schema.containsKey("default")){
             Object declared=schema.get("default");
-            result=result.withDefault(!protectedInput&&safeValue(kind,declared)?declared:null);
+            boolean safe=!protectedInput&&safeValue(kind,declared);
+            if(!protectedInput&&(kind.equals("integer")||kind.equals("number"))&&!safe)supported=false;
+            result=result.withDefault(safe?declared:null);
         }
         return new SpecConstraints(result,supported);
+    }
+
+    private static SpecConstraints unknown(){
+        return new SpecConstraints(WireShape.unknown("명세 검증 제약 미확정"),false);
+    }
+    private static SpecConstraints conflict(){
+        return new SpecConstraints(WireShape.unknown("명세 검증 제약 충돌"),false,true);
     }
 
     /** 완전히 열거 가능한 스칼라 대안만 합성한다. oneOf는 값이 정확히 한 대안에 속해야 한다. */
@@ -84,6 +138,7 @@ final class SpecConstraints {
         if(!(candidate instanceof List)||((List<?>)candidate).isEmpty()||((List<?>)candidate).size()>32)return unknown;
         String kind=Objects.toString(schema.get("type"),"");
         Map<Object,Integer> frequency=new LinkedHashMap<>();
+        Map<Object,Object> original=new HashMap<>();
         for(Object branch:(List<?>)candidate){
             Map<String,Object> declaration=resolve.apply(branch);
             if(!Arrays.asList("type","enum","title","description").containsAll(declaration.keySet()))return unknown;
@@ -97,12 +152,15 @@ final class SpecConstraints {
             for(Object value:(List<?>)values){
                 if(!safeValue(kind,value))return unknown;
                 Object normalized=value instanceof Number?number(value).stripTrailingZeros():value;
-                if(unique.add(normalized))frequency.merge(normalized,1,Integer::sum);
+                if(unique.add(normalized)){
+                    frequency.merge(normalized,1,Integer::sum);
+                    original.putIfAbsent(normalized,value);
+                }
                 if(frequency.size()>128)return unknown;
             }
         }
         List<Object> allowed=new ArrayList<>();
-        for(Map.Entry<Object,Integer> entry:frequency.entrySet())if(!exclusive||entry.getValue()==1)allowed.add(entry.getKey());
+        for(Map.Entry<Object,Integer> entry:frequency.entrySet())if(!exclusive||entry.getValue()==1)allowed.add(original.get(entry.getKey()));
         if(allowed.isEmpty())return new SpecConstraints(WireShape.unknown("명세 대안 제약 충돌"),false,true);
         return new SpecConstraints(WireShape.spec(kind,"",null,Collections.emptyList(),allowed,Collections.emptyList()),true);
     }
@@ -130,7 +188,10 @@ final class SpecConstraints {
                 &&((String)value).matches("[A-Za-z0-9 _.-]*")&&JavaAnalysisSession.safeDescription((String)value).equals(value);
         if(kind.equals("boolean"))return value instanceof Boolean;
         if(value instanceof Number&&(kind.equals("number")||kind.equals("integer"))){
-            try{return !kind.equals("integer")||number(value).stripTrailingZeros().scale()<=0;}catch(IllegalArgumentException ex){return false;}
+            try{
+                BigDecimal numeric=number(value);
+                return !kind.equals("integer")||numeric.stripTrailingZeros().scale()<=0;
+            }catch(IllegalArgumentException ex){return false;}
         }
         return false;
     }
@@ -179,7 +240,9 @@ final class SpecConstraints {
     }
 
     private static boolean equalValue(Object left,Object right){
-        return left instanceof Number&&right instanceof Number?number(left).compareTo(number(right))==0:Objects.equals(left,right);
+        if(!(left instanceof Number)||!(right instanceof Number))return Objects.equals(left,right);
+        try{return number(left).compareTo(number(right))==0;}
+        catch(IllegalArgumentException invalid){return false;}
     }
 
     static Object sample(WireShape shape,Object preferred){
@@ -196,6 +259,7 @@ final class SpecConstraints {
         Object value=null;
         switch(shape.kind){
             case "integer":case "number":
+                if(preferred instanceof Number&&!safeValue("number",preferred))return null;
                 value=numeric(shape,preferred);break;
             case "boolean":
                 value=Boolean.FALSE.equals(preferred);break;
@@ -270,12 +334,12 @@ final class SpecConstraints {
         switch(shape.kind){
             case "integer":case "number":
                 if(!(value instanceof Number))return false;
-                numeric=number(value);
                 try{
+                    numeric=number(value);
                     if(shape.kind.equals("integer"))numeric.toBigIntegerExact();
                     if(shape.format.equals("int32"))numeric.intValueExact();
                     if(shape.format.equals("int64"))numeric.longValueExact();
-                }catch(ArithmeticException ex){return false;}
+                }catch(IllegalArgumentException|ArithmeticException ex){return false;}
                 break;
             case "string":
                 if(!(value instanceof String))return false;

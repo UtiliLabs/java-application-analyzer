@@ -244,7 +244,12 @@ public final class ConfigRiskAnalyzer {
             issue=SecurityRules.customCandidate(target.custom,d.file.relativePath+" / "+d.line,target.rule,FindingScope.file(d.file.relativePath));
             issue.put("CONTEXT","사용자 설정 선언 조건 일치 / 실제 유효 설정 미확인");
         }else{
-            issue=SecurityRules.candidateEntry(target.rule,target.evidence(),d.key,FindingScope.file(d.file.relativePath));
+            FindingScope scope=FindingScope.file(d.file.relativePath);
+            if(target.rule.equals("SESSION_COOKIE")){
+                boolean httpOnly=d.key.endsWith(".http-only");
+                issue=SecurityRules.candidateEntry(target.rule,target.evidence(),d.key,scope,httpOnly?"CWE-1004":"CWE-614",
+                        httpOnly?"세션 쿠키 HttpOnly 비활성화 선언 후보":"세션 쿠키 Secure 비활성화 선언 후보");
+            }else issue=SecurityRules.candidateEntry(target.rule,target.evidence(),d.key,scope);
             issue.put("CONTEXT","파일 설정 선언 / 활성 프로필·환경변수·외부 설정 우선순위 미확인");
             issue.put("DIAGNOSTICS","설정 값 원문 미출력; 실행 환경에서 실제 유효 설정 검토 필요");
         }

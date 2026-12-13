@@ -15,6 +15,7 @@ public final class JavaSourceAnalyzer {
         public final Map<String,String> cells=new LinkedHashMap<>();
         final Map<String,List<String>> contributions=new LinkedHashMap<>();
         public final List<FieldFact> fieldFacts=new ArrayList<>();
+        public ApiBoundary apiBoundary;
         public final String sheet;
         public final FindingFact finding;
         public final Set<String> mapperCandidates=new TreeSet<>();
@@ -151,6 +152,7 @@ public final class JavaSourceAnalyzer {
         public final boolean requiredBySpec;
         public final FindingScope sourceScope;
         public final List<PrivacyClassifier.Match> privacy;
+        public final PrivacyClassifier.CreditMeaning creditMeaning;
         FieldFact(SemanticEntry row,String direction,String location,String path,String sourceName,String type,WireShape wireShape,String required,String description,
                   String declaredDescription,String evidence,String summary,List<String> validations,List<PrivacyClassifier.Match> privacy,FindingScope sourceScope,
                   WireShape sourceShape,WireShape specShape,String specEvidence,boolean requiredBySpec){
@@ -161,6 +163,7 @@ public final class JavaSourceAnalyzer {
             this.direction=direction;this.location=location;this.path=path;this.sourceName=sourceName;this.type=type;this.wireType=wireShape.kind.isEmpty()?"미확인":wireShape.kind;this.required=required;this.description=description;this.evidence=evidence;this.summary=summary;
             this.validations=Collections.unmodifiableList(new ArrayList<>(validations));this.privacy=Collections.unmodifiableList(new ArrayList<>(privacy));
             this.declaredDescription=declaredDescription;
+            this.creditMeaning=PrivacyClassifier.creditMeaning(path.isEmpty()?sourceName:path,type,this.privacy);
         }
         FieldFact protectMetadata(SemanticEntry row,RequestCredentials credentials){
             String safeDescription=credentials.mask(description);
@@ -172,6 +175,10 @@ public final class JavaSourceAnalyzer {
                     &&safeWire==wireShape&&safeSource==sourceShape&&safeSpec==specShape)return this;
             return new FieldFact(row,direction,location,path,sourceName,type,safeWire,required,safeDescription,safeDeclared,
                     evidence,safeSummary,validations,privacy,sourceScope,safeSource,safeSpec,specEvidence,requiredBySpec);
+        }
+        FieldFact withPrivacy(SemanticEntry row,List<PrivacyClassifier.Match> matches){
+            return new FieldFact(row,direction,location,path,sourceName,type,wireShape,required,description,declaredDescription,
+                    evidence,summary,validations,matches,sourceScope,sourceShape,specShape,specEvidence,requiredBySpec);
         }
         private static WireShape protectDefault(WireShape shape,RequestCredentials credentials){
             return shape!=null&&shape.defaultDeclared&&credentials.containsProtected(shape.defaultValue)?shape.withDefault(null):shape;
@@ -217,7 +224,7 @@ public final class JavaSourceAnalyzer {
     private final SourceParser parser;
     private int reusedCalls, reusedWrites;
     public JavaSourceAnalyzer(){this(Settings.defaults());}
-    public JavaSourceAnalyzer(Settings settings){this(settings,JavaAstParser::parse);}
+    public JavaSourceAnalyzer(Settings settings){this(settings,(file,configuration)->JavaAstParser.parse(file,configuration.maxFileBytes,configuration::decode));}
     JavaSourceAnalyzer(Settings settings,SourceParser parser){this.settings=Objects.requireNonNull(settings);this.parser=Objects.requireNonNull(parser);}
     public Result analyze(Inventory inventory,String baseUrl){return Result.project(analyzeSemantic(inventory,baseUrl));}
     public Result analyze(Inventory inventory,String baseUrl,ProjectStructure structure){return Result.project(analyzeSemantic(inventory,baseUrl,structure));}

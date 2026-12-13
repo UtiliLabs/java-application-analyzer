@@ -27,10 +27,24 @@ final class SourceNames {
 
     static String description(JavaDeclarationIndex declarations,Unit unit,ModifiersTree modifiers,Tree site,
                               java.util.function.UnaryOperator<String> protection,String... attributes){
+        return evidence(declarations,unit,modifiers,site,protection,null,"",attributes);
+    }
+
+    /** 선택 우선순위와 안전한 출처 목록을 분리한다. 비공개 값은 수집 시점부터 제외한다. */
+    static String evidence(JavaDeclarationIndex declarations,Unit unit,ModifiersTree modifiers,Tree site,
+                           java.util.function.UnaryOperator<String> protection,SemanticEntry row,String subject,String... attributes){
+        Map<String,String> evidence=new LinkedHashMap<>();
+        String selected="";
         for(String attribute:attributes){
             int separator=attribute.indexOf('#');
-            String value=literal(unit.ann(modifiers,attribute.substring(0,separator)),attribute.substring(separator+1),protection);
-            if(!value.isEmpty())return value;
+            AnnotationTree annotation=unit.ann(modifiers,attribute.substring(0,separator));
+            String key=attribute.substring(separator+1);
+            String value=literal(annotation,key,protection);
+            if(!value.isEmpty()){
+                if(selected.isEmpty())selected=value;
+                evidence.put(attribute+" / "+unit.loc(annotation),value);
+            }else if(row!=null&&AnnotationValues.argument(annotation,key)!=null)
+                row.add("DIAGNOSTICS",subject+" / "+attribute+" / 설명 보호 또는 미확정");
         }
         Set<String> candidates=new LinkedHashSet<>();
         for(AnnotationTree annotation:modifiers.getAnnotations()){
@@ -44,10 +58,32 @@ final class SourceNames {
                 if(source.get(0).namedMethods(attribute).stream().noneMatch(m->m.getReturnType()!=null
                         &&m.getReturnType().toString().matches("String|java\\.lang\\.String")&&m.getParameters().isEmpty()))continue;
                 String value=literal(annotation,attribute,protection);
-                if(korean(value))candidates.add(value);
+                if(korean(value)){
+                    candidates.add(value);
+                    evidence.put(name+"#"+attribute+" / "+unit.loc(annotation),value);
+                }
             }
         }
-        if(candidates.size()==1)return candidates.iterator().next();
+        String doc=comment(site,protection);
+        if(!doc.isEmpty())evidence.put("Javadoc / "+unit.loc(site),doc);
+        if(selected.isEmpty())selected=candidates.size()==1?candidates.iterator().next():doc;
+        publish(row,subject,evidence,selected);
+        return selected;
+    }
+
+    static void publish(SemanticEntry row,String subject,Map<String,String> evidence,String selected){
+        if(row==null||evidence.isEmpty())return;
+        boolean conflict=new HashSet<>(evidence.values()).size()>1;
+        for(Map.Entry<String,String> item:evidence.entrySet()){
+            String detail=subject+" / "+item.getKey()+" / "+item.getValue();
+            if(!row.items("ENTRY_SOURCE").contains(detail))row.add("ENTRY_SOURCE",detail);
+            if(conflict)row.add("SPEC_DIFF","명시 설명 상충 / "+detail
+                    +(selected.equals(item.getValue())?" / 선택":" / 후보"));
+        }
+    }
+
+    /** 명시 API 이름이 따로 있어도 업무 설명으로 사용할 문서 주석은 보존한다. */
+    static String comment(Tree site,java.util.function.UnaryOperator<String> protection){
         String comment=site.doc();
         if(comment==null)return "";
         List<String> lines=new ArrayList<>();

@@ -44,8 +44,8 @@ final class ValueEvaluator<V,F> {
     }
     static final class Protocol<V> {
         final List<ExpressionTree> operands;
-        final Function<List<V>,V> complete;
-        Protocol(List<ExpressionTree> operands,Function<List<V>,V> complete){
+        final Function<List<EvaluatedValue<V>>,V> complete;
+        Protocol(List<ExpressionTree> operands,Function<List<EvaluatedValue<V>>,V> complete){
             this.operands=Collections.unmodifiableList(new ArrayList<>(operands));this.complete=Objects.requireNonNull(complete);
         }
     }
@@ -313,7 +313,7 @@ final class ValueEvaluator<V,F> {
         }
         return complete.apply(Collections.unmodifiableList(values));
     }
-    private List<V> origins(List<EvaluatedValue<V>> packets){List<V> values=new ArrayList<>(packets.size());for(EvaluatedValue<V> packet:packets)values.add(packet.origin);return Collections.unmodifiableList(values);}
+    static <V> List<V> origins(List<EvaluatedValue<V>> packets){List<V> values=new ArrayList<>(packets.size());for(EvaluatedValue<V> packet:packets)values.add(packet.origin);return Collections.unmodifiableList(values);}
     private EvaluatedValue<V> branch(List<ExpressionFlow.BranchValue<FlowPath<V>,V>> paths){
         // Even a single path may be a new fork. Bind it through the same
         // continuation worklist rather than retaining the caller's old roots.
@@ -378,7 +378,7 @@ final class ValueEvaluator<V,F> {
         if(site instanceof UnaryTree&&site.getKind()==Tree.Kind.LOGICAL_COMPLEMENT&&domain.booleanExpression(site))return child(((UnaryTree)site).getExpression(),depth+1,v->new EvaluatedValue<>(domain.booleanResult(site,v.origin,null),BooleanSemantics.result(v.facts.flag==null?null:!v.facts.flag)));
         Protocol<V> protocol=domain.protocol(site);
         if(protocol!=null)return operands(protocol.operands,depth+1,0,Collections.emptyList(),args->{
-            V value=protocol.complete.apply(origins(args));
+            V value=protocol.complete.apply(args);
             List<ExpressionFlow.BranchValue<FlowPath<V>,V>> exits=domain.takeExits();
             if(!exits.isEmpty())return branch(exits);
             return packet(site,value);

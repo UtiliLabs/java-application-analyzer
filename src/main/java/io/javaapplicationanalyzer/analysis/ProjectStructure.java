@@ -22,6 +22,7 @@ public final class ProjectStructure {
     private final Map<String,String> coordinates=new TreeMap<>();
     private final Map<String,Set<String>> dependencyCoordinates=new TreeMap<>();
     private final Map<String,Set<String>> directModules=new TreeMap<>();
+    private ModuleVisibility visibility=new ModuleVisibility(Collections.emptySet(),Collections.emptyMap());
     private final Map<String,Set<String>> gradleProjects=new TreeMap<>();
     private final Map<String,Set<String>> gradleReferences=new TreeMap<>();
     private final Set<String> ambiguousGradleRoots=new HashSet<>(),ambiguousGradleBuilds=new HashSet<>();
@@ -49,16 +50,19 @@ public final class ProjectStructure {
             if(matches.size()==1)directModules.computeIfAbsent(entry.getKey(),k->new TreeSet<>()).add(matches.get(0));
         }
         connectGradle();
+        visibility=new ModuleVisibility(modules.keySet(),directModules);
         return new ArrayList<>(rows);
     }
     /** 가장 가까운 실제 빌드 파일 디렉터리로 귀속한다. 동일 이름의 모듈도 경로가 다르면 별개이다. */
     public String module(String relativeFile){return label(modulePath(relativeFile));}
+    /** 빌드 분석 모델과 보고서 행을 전달하지 않고 선언 해석에 필요한 관계만 전달한다. */
+    ModuleVisibility visibility(){return visibility;}
     /** 정규화된 모듈 경로는 타입, SQL, 보고서의 공통 범위 식별자로 사용한다. */
-    public String modulePath(String relativeFile){String dir=parent(relativeFile);while(!modules.containsKey(dir)&&!dir.isEmpty())dir=parent(dir);return dir;}
+    public String modulePath(String relativeFile){return ModuleVisibility.modulePath(modules.keySet(),relativeFile);}
     /** 명시 직접 의존성은 정적 가시성 후보이다. 빌드의 유효 클래스패스를 보장하지 않는다. */
-    public boolean visible(String from,String to){return from.equals(to)||directModules.getOrDefault(from,Collections.emptySet()).contains(to);}
+    public boolean visible(String from,String to){return visibility.visible(from,to);}
     /** 호출 모듈을 포함한 정적 후보 집합. 전이/프로필/동적 빌드는 추정하지 않는다. */
-    public Set<String> visibleModules(String from){Set<String> out=new TreeSet<>(directModules.getOrDefault(from,Collections.emptySet()));out.add(from);return Collections.unmodifiableSet(out);}
+    public Set<String> visibleModules(String from){return visibility.visibleModules(from);}
     private String label(String dir){return modules.get(dir)+" / "+(dir.isEmpty()?".":dir);}
     private static String parent(String path){int split=path.lastIndexOf('/');return split<0?"":path.substring(0,split);}
     /** 직접 선언된 POM 좌표와 dependency만 읽는다. 관리/프로필/변수의 유효값은 미확인이다. */

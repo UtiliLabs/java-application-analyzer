@@ -56,7 +56,7 @@ public final class RuntimeSmoke {
             String manifest = utf8(output.resolve("manifest.json"));
             require(manifest.matches("(?s).*\\\"apiCount\\\"\\s*:\\s*1\\s*[,}].*") && manifest.matches("(?s).*\\\"status\\\"\\s*:\\s*\\\"PARTIAL\\\".*"), "Runtime contract");
             require(utf8(output.resolve("analysis-result.json")).contains("/members/{id}")&&utf8(output.resolve("analysis-result.json")).contains("회원 조회"), "report UTF-8 independent of console");
-            for (String name : Arrays.asList("01-API-Analysis.xlsx", "02-Analysis-Details.xlsx",
+            for (String name : Arrays.asList("01-API-Analysis.xlsx",
                     "analysis-result.json", "postman_collection.json", "openapi.json", "index.html")) {
                 require(Files.size(output.resolve(name)) > 0, "requested artifact " + name);
             }
@@ -88,10 +88,48 @@ public final class RuntimeSmoke {
             }
             require(Arrays.equals(fixture, Files.readAllBytes(file)), "입력 파일 변경");
             verifyMixedProject(work, jar);
+            verifyTargetSyntax(work, jar);
             verifyFatalReportFailure(work, jar);
             System.out.println("Runtime JAR smoke and console bytes: PASS (" + System.getProperty("java.version") + ")");
         } finally {
             try (Stream<Path> walk = Files.walk(work)) { for (Path p : walk.sorted(Comparator.reverseOrder()).toArray(Path[]::new)) Files.deleteIfExists(p); }
+        }
+    }
+    /** 같은 실행 JAR로 대상 문법의 실제 API, 선언 위치 및 전송 원천을 대조한다. */
+    private static void verifyTargetSyntax(Path work,Path jar)throws Exception{
+        Path sources=Files.createDirectory(work.resolve("language-levels"));
+        Map<String,String> inputs=new LinkedHashMap<>();
+        inputs.put("Java8","java.util.function.Supplier<String> f=()->wire; return wire;");
+        inputs.put("Java11","var local=wire; return local;");
+        inputs.put("Java17","String result=switch(1){case 1 -> creditScore; default -> \"other\";}; return result;");
+        inputs.put("Java21","return switch(new Parcel(creditScore)){case Parcel(String item) -> item;};");
+        for(Map.Entry<String,String> entry:inputs.entrySet()){
+            String label=entry.getKey();
+            Path input=Files.createDirectory(sources.resolve(label));
+            String source="import org.springframework.web.bind.annotation.*;\n"
+                    +"@RestController final class "+label+" {\n"
+                    +"  @GetMapping(\"/syntax/"+label.toLowerCase(Locale.ROOT)+"\")\n"
+                    +"  String read(@RequestParam(\"creditScore\") String "+(label.equals("Java8")||label.equals("Java11")?"wire":"creditScore")+") {\n"
+                    +"    "+entry.getValue()+"\n  }\n"
+                    +(label.equals("Java21")?"  record Parcel(String creditScore){}\n":"")+"}\n";
+            Files.write(input.resolve(label+".java"),source.getBytes(StandardCharsets.UTF_8));
+            if(label.equals("Java21"))Files.write(input.resolve("Bounded.java"),("class Bounded { int n(){ return "
+                    +String.join("",Collections.nCopies(700,"("))+"3"
+                    +String.join("",Collections.nCopies(700,")"))+"; }}").getBytes(StandardCharsets.UTF_8));
+            Path result=work.resolve("syntax-output-"+label);
+            jar(work,jar,"target "+label,3,"--console-encoding","UTF-8","-s",work.relativize(input).toString(),
+                    "-o",work.relativize(result).toString(),"-f","json");
+            String report=utf8(result.resolve("analysis-result.json"));
+            String manifest=utf8(result.resolve("manifest.json"));
+            require(manifest.matches("(?s).*\\\"apiCount\\\"\\s*:\\s*1\\s*[,}].*")
+                    &&report.contains("/syntax/"+label.toLowerCase(Locale.ROOT)),"target "+label+" API identity");
+            require(report.contains(label+".java:3")&&report.contains("creditScore"),"target "+label+" original coordinates and binding");
+            require(report.matches("(?s).*\\\"RES_CREDIT\\\"\\s*:\\s*\\\"Y\\\".*"),"target "+label+" response origin");
+            if(label.equals("Java21")){
+                String diagnostics=utf8(result.resolve("diagnostics.json"));
+                require(diagnostics.contains("Bounded.java")&&diagnostics.contains("JAVA_PARSE"),"target Java21 budget isolation");
+            }
+            System.out.println("Runtime target syntax "+label+": PASS");
         }
     }
     /** 산출물 리소스를 손상시킨 시험용 JAR로 실제 Launcher의 오류·정리 계약을 검증한다. */
@@ -116,7 +154,7 @@ public final class RuntimeSmoke {
             while (entries.hasMoreElements()) {
                 java.util.zip.ZipEntry entry = entries.nextElement();
                 target.putNextEntry(new java.util.zip.ZipEntry(entry.getName()));
-                if (entry.getName().equals("jaa/report-master-columns.tsv")) {
+                if (entry.getName().equals("jaa/report-detail-mapping.tsv")) {
                     target.write(("header\n" + marker + "\n").getBytes(StandardCharsets.UTF_8));
                 } else try (InputStream in = source.getInputStream(entry)) {
                     int count;
@@ -191,7 +229,7 @@ public final class RuntimeSmoke {
             String text = utf8(output.resolve(name));
             require(!text.isEmpty() && !text.contains(marker), "safe mixed artifact " + name);
         }
-        for (String name : Arrays.asList("01-API-Analysis.xlsx", "02-Analysis-Details.xlsx")) {
+        for (String name : Collections.singletonList("01-API-Analysis.xlsx")) {
             Path xlsx = output.resolve(name);
             verifyXlsx(xlsx);
             try (java.util.zip.ZipFile archive = new java.util.zip.ZipFile(xlsx.toFile())) {

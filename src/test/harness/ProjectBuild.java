@@ -20,8 +20,10 @@ public final class ProjectBuild {
         "io.javaapplicationanalyzer.AdvancedAnalysisTest",
         "io.javaapplicationanalyzer.PrivacyPolicyTest",
         "io.javaapplicationanalyzer.SpecAnalysisTest",
+        "io.javaapplicationanalyzer.analysis.SpecConstraintBoundaryTest",
         "io.javaapplicationanalyzer.ReleaseHardeningTest",
         "io.javaapplicationanalyzer.ReportContractTest",
+        "io.javaapplicationanalyzer.ConsolidatedBoundaryTest",
         "io.javaapplicationanalyzer.CompleteContractTest",
         "io.javaapplicationanalyzer.SourceSafetyTest",
         "io.javaapplicationanalyzer.RequestExportTest",
@@ -237,12 +239,70 @@ public final class ProjectBuild {
                 }
             }
             String stagedJar = ROOT.relativize(staging).toString();
+            verifyEngineBoundary(staging);
             run("-jar", stagedJar, "--console-encoding", "UTF-8", "--version");
             run("-cp", ROOT.relativize(harness).toString(), "HarnessChild", "RuntimeSmoke", stagedJar);
             try { Files.move(staging, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING); }
             catch (AtomicMoveNotSupportedException e) { throw new IOException("원자적 JAR 게시 미지원: 기존 JAR 보존", e); }
             System.out.println("빌드 완료: " + ROOT.relativize(target));
         } finally { Files.deleteIfExists(staging); }
+    }
+
+    /** 배포 바이트코드에서 공통 엔진의 전이 의존성을 검사한다. */
+    private static void verifyEngineBoundary(Path jar)throws IOException{
+        String product="io.javaapplicationanalyzer.";
+        String analysis=product+"analysis.";
+        String[] roots={"JavaAstParser","JavaDeclarationIndex","DeclaredTypeResolver","InvocationResolver",
+                "ConstructorResolver","TypeHierarchy","RuntimeTypeRelations","ValueEvaluator",
+                "MethodExecutionEngine","MethodInvocationEngine","FlowPath","IdentityHeap","CallEffects"};
+        java.util.spi.ToolProvider jdeps=java.util.spi.ToolProvider.findFirst("jdeps")
+                .orElseThrow(()->new IOException("JDK jdeps 도구 필요"));
+        StringWriter out=new StringWriter(),err=new StringWriter();
+        int status=jdeps.run(new PrintWriter(out),new PrintWriter(err),"--multi-release","base",
+                "-verbose:class","-filter:none",jar.toString());
+        if(status!=0)throw new IOException("엔진 의존성 검사 실패\n"+err);
+        Map<String,Set<String>> edges=new HashMap<>();
+        java.util.regex.Pattern edge=java.util.regex.Pattern.compile("^\\s+(\\S+)\\s+->\\s+(\\S+)\\s+.*$");
+        for(String line:out.toString().split("\\R")){
+            java.util.regex.Matcher match=edge.matcher(line);
+            if(match.matches()&&match.group(1).startsWith(product)&&match.group(2).startsWith(product))
+                edges.computeIfAbsent(match.group(1),key->new HashSet<>()).add(match.group(2));
+        }
+        Set<String> forbidden=new HashSet<>(Arrays.asList("JavaAnalysisSession","JavaSourceAnalyzer","ProjectStructure",
+                "SemanticEntry","SemanticGraph","SecurityRules","SpecAnalyzer","SpringAccessAnalyzer","SpringRouteAnalyzer",
+                "PrivacyClassifier","DtoShapeAnalyzer","ServletResponseFlow","ResponseRuleCoverage","SinkRuleCoverage",
+                "SqlFactBuilder","ProjectSqlCatalog","DataOrigin","LegacyRowBridge"));
+        Deque<String> pending=new ArrayDeque<>();
+        Map<String,String> parent=new HashMap<>();
+        for(String root:roots){
+            String name=analysis+root;
+            if(!edges.containsKey(name))throw new IOException("엔진 의존성 기준 클래스 확인 실패 "+name);
+            pending.add(name);
+            parent.put(name,null);
+            for(String nameInJar:edges.keySet())if(nameInJar.startsWith(name+"$")){
+                pending.add(nameInJar);
+                parent.putIfAbsent(nameInJar,name);
+            }
+        }
+        while(!pending.isEmpty()){
+            String item=pending.removeFirst();
+            for(String next:edges.getOrDefault(item,Collections.emptySet())){
+                String top=next.startsWith(analysis)?next.substring(analysis.length()).split("\\$",2)[0]:"";
+                if(forbidden.contains(top)||next.startsWith(product+"report.")||next.startsWith(product+"request.")
+                        ||next.startsWith(product+"cli.")||next.startsWith(product+"config.Settings")){
+                    List<String> path=new ArrayList<>();
+                    for(String node=item;node!=null;node=parent.get(node))path.add(node);
+                    Collections.reverse(path);
+                    path.add(next);
+                    throw new IOException("공통 엔진의 역방향 의존성 "+String.join(" -> ",path));
+                }
+                if(!parent.containsKey(next)){
+                    parent.put(next,item);
+                    pending.addLast(next);
+                }
+            }
+        }
+        System.out.println("Common engine dependency boundary: PASS ("+parent.size()+" reachable classes)");
     }
 
     private static void compile(Path source, Path destination, String cp) throws IOException {

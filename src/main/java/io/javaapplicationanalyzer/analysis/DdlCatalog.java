@@ -156,6 +156,8 @@ public final class DdlCatalog {
                 String location=definition.path+":"+definition.line;
                 addDescriptions(row,definition,"");
                 if(expand){
+                    row.sqlFacts.replaceAll(fact->fact.condition.isEmpty()&&!fact.simpleStarTable.isEmpty()
+                            &&canonical(fact.simpleStarTable).equals(table)?fact.withDdlStar(definition.columns.keySet(),location):fact);
                     for(Map.Entry<String,String> column:definition.columns.entrySet()){
                         row.add("DB_READ",table+"."+column.getKey()+" / DDL 기반 SELECT * 조회 후보 / "+column.getValue()+" / "+location);
                         addDescriptions(row,definition,column.getKey());

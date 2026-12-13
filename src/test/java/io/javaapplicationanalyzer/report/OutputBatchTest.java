@@ -6,6 +6,10 @@ import java.util.*;
 import java.util.concurrent.CancellationException;
 import java.nio.charset.StandardCharsets;
 import io.javaapplicationanalyzer.cli.JaaCli;
+import io.javaapplicationanalyzer.analysis.AnalysisPipeline;
+import io.javaapplicationanalyzer.analysis.AnalysisSnapshot;
+import io.javaapplicationanalyzer.discovery.SourceScanner;
+import io.javaapplicationanalyzer.config.Settings;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 
@@ -76,6 +80,45 @@ public final class OutputBatchTest {
                         "cleanup failure is attached to the original error");
             }
             check(!Files.exists(cleanupOutput.resolve("manifest.json")),"cleanup failure cannot publish a manifest");
+            ReportLanguage ko=ReportLanguage.of("ko");
+            String under=String.join("",Collections.nCopies(32767,"가"));
+            String beyond=under+"나";
+            check(ApiOverview.shorten(under,"API-001","request",ko).equals(under),"Excel storage limit retains exact text");
+            check(ApiOverview.shorten(beyond,"API-001","request",ko).contains("analysis-result.json / API-001 / request"),
+                    "oversized key is not cut into a fictitious wire field");
+            String many=String.join("\n",Collections.nCopies(255,"query.known"));
+            String shortCell=ApiOverview.shorten(many,"API-001","request",ko);
+            check(shortCell.chars().filter(c->c=='\n').count()<=253&&shortCell.startsWith("query.known\n"),"safe item boundary and line cap");
+            List<XlsxWriter.Column> apiColumns=Arrays.asList(new XlsxWriter.Column("API ID",12,0),new XlsxWriter.Column("URI",24,0));
+            List<List<Object>> twoRows=Arrays.asList(Arrays.asList("API-001","/a"),Arrays.asList("API-002","/b"));
+            Path rejectedBook=root.resolve("api-limit.xlsx");
+            XlsxWriter bounded=new XlsxWriter(2);
+            try {
+                bounded.writeApi(rejectedBook,new XlsxWriter.Sheet("목록","목록","",apiColumns,twoRows,2));
+                throw new AssertionError("oversized API overview was published");
+            } catch(IOException expected){
+                check(Files.notExists(rejectedBook)&&!bounded.fitsApiRows(2),"row limit fails without any workbook");
+            }
+            write(source.resolve("Limits.java"),"import org.springframework.web.bind.annotation.*;"
+                    +"@RestController class Limits { @GetMapping(\"/rainfall\") String rainfall(){return \"ready\";}"
+                    +"@GetMapping(\"/snowline\") String snowline(){return \"ready\";} }");
+            Settings settings=Settings.defaults();
+            AnalysisSnapshot snapshot=AnalysisPipeline.analyzeForPublication(new SourceScanner().scan(source,settings),settings,(stage,count)->{});
+            Path recovery=root.resolve("api-recovery");
+            try(OutputDirectory.Transaction transaction=OutputDirectory.begin(source,recovery)){
+                check(new AnalysisReporter(bounded).write(transaction,snapshot,new OutputPlan("xlsx",null),settings,"").exitCode==3,
+                        "row limit yields the partial-success exit");
+                transaction.commit();
+            }
+            check(verify(recovery)==0&&!Files.exists(recovery.resolve(ApiOverview.FILE)),"row-limit recovery published and verified");
+            String recoveryData=new String(Files.readAllBytes(recovery.resolve("analysis-result.json")),StandardCharsets.UTF_8);
+            check(recoveryData.contains("/rainfall")&&recoveryData.contains("/snowline"),"both APIs preserved in JSON");
+            Path recoveryManifest=recovery.resolve("manifest.json");
+            String recoveryRecord=new String(Files.readAllBytes(recoveryManifest),StandardCharsets.UTF_8);
+            Files.write(recoveryManifest,recoveryRecord.replace(ApiOverview.FILE,"unexpected.xlsx").getBytes(StandardCharsets.UTF_8));
+            check(verify(recovery)==2,"row-limit reason requires the official workbook");
+            Files.write(recoveryManifest,recoveryRecord.replace("analysis-result.json","another-output.json").getBytes(StandardCharsets.UTF_8));
+            check(verify(recovery)==2,"row-limit reason requires a published recovery JSON");
             List<Object> entries=new ArrayList<>();for(Map.Entry<String,String> e:batch.written.entrySet())entries.add(Json.object("name",e.getKey(),"status","WRITTEN","sha256",e.getValue()));
             entries.add(Json.object("name","01-API-Analysis.xlsx","status","FAILED","errorCode","JAA_EXPORT_IO"));
             Path manifest=dir.resolve("manifest.json");try(java.io.Writer w=Files.newBufferedWriter(manifest,StandardCharsets.UTF_8)){Json.write(w,Json.object("status","PARTIAL","exitCode",3,"outputs",entries));}

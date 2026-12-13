@@ -125,13 +125,21 @@ class ExecutionContext<V> {
     /** 완결된 호출 요약만 원자적으로 게시하며, 쓰기 근거는 공통 실행 상태에 기록한다. */
     boolean publish(CallEffects<V> effects,Map<String,V> values,CallEffects.Summary<V> summary){
         if(!summary.complete||!CallEffects.compatibleModes(currentPath,summary))return false;
-        if(summary.mutations.isEmpty()&&summary.transfer.isEmpty()){if(currentPath!=null)currentPath.assertionModes.putAll(summary.assertionModes);return true;}
+        if(summary.mutations.isEmpty()&&summary.transfer.isEmpty()){
+            publishPathEffects(summary);
+            return true;
+        }
         if(!(values instanceof IdentityHeap.Roots))return false;
         IdentityHeap<V>.Roots roots=(IdentityHeap<V>.Roots)values;
         if(!effects.apply(summary,roots))return false;
-        if(currentPath!=null)currentPath.assertionModes.putAll(summary.assertionModes);
+        publishPathEffects(summary);
         for(Mutation<V> write:summary.mutations)mutation(write.object,write.member,write.value,write.facts);
         return true;
+    }
+    private void publishPathEffects(CallEffects.Summary<V> summary){
+        if(currentPath==null)return;
+        currentPath.assertionModes.putAll(summary.assertionModes);
+        if(summary.domainEffect!=null)currentPath.domainEffect=summary.domainEffect;
     }
     /** 단일 종료 요약의 Heap, 조건 결과, 예외 및 반환 패킷을 같은 호출 경계에서 적용한다. */
     EvaluatedValue<V> publishInvocation(CallEffects<V> effects,MethodInvocationTree site,Map<String,V> values,

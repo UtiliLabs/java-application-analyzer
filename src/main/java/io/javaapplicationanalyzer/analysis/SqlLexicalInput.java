@@ -53,14 +53,16 @@ final class SqlLexicalInput {
             }else if(c=='#'){
                 Matcher m=BIND.matcher(text).region(i,text.length());if(!m.lookingAt())return null;token=m.group();i=m.end();
                 if(!WireNamePolicy.safe(token))return null;
-            }else if(c>='0'&&c<='9'||c=='+'||c=='-'||c=='.'&&i+1<text.length()&&Character.isDigit(text.charAt(i+1))){
+            }else if((c=='-'||c=='/')&&i+1<text.length()&&text.charAt(i+1)==(c=='-'?'-':'*'))return null;
+            else if(c>='0'&&c<='9'||(c=='+'||c=='-')&&signedNumber(tokens,text,i)
+                    ||c=='.'&&i+1<text.length()&&Character.isDigit(text.charAt(i+1))){
                 Matcher m=NUMERIC.matcher(text).region(i,text.length());if(!m.lookingAt())return null;i=m.end();
                 if(i<text.length()&&(Character.isLetterOrDigit(text.charAt(i))||text.charAt(i)=='_'||text.charAt(i)=='.'))return null;
                 token=NUMBER;
             }else if(c>='A'&&c<='Z'||c>='a'&&c<='z'||c=='_'){
                 Matcher m=IDENT.matcher(text).region(i,text.length());if(!m.lookingAt())return null;token=m.group();i=m.end();
                 if(!WireNamePolicy.safe(token))return null;
-            }else if(",.()=*<>?!".indexOf(c)>=0){
+            }else if(",.()=*<>?!+-/".indexOf(c)>=0){
                 token=String.valueOf(c);i++;
                 if(i<text.length()&&((c=='<'||c=='>'||c=='!')&&text.charAt(i)=='='||c=='<'&&text.charAt(i)=='>'))token+=text.charAt(i++);
                 if(token.equals("!"))return null;
@@ -72,5 +74,12 @@ final class SqlLexicalInput {
             tokens.add(token);
         }
         return tokens.isEmpty()?null:new SqlLexicalInput(tokens,safe.toString());
+    }
+    /** 연산자와 부호를 구분하되 기존 단일 음수 리터럴 토큰은 유지한다. */
+    private static boolean signedNumber(List<String> tokens,String text,int index){
+        if(index+1>=text.length()||!Character.isDigit(text.charAt(index+1))&&text.charAt(index+1)!='.')return false;
+        if(tokens.isEmpty())return true;
+        String previous=tokens.get(tokens.size()-1).toUpperCase(Locale.ROOT);
+        return previous.matches("\\(|,|=|<>|!=|<=?|>=?|BETWEEN|AND|SELECT|[+*/-]");
     }
 }

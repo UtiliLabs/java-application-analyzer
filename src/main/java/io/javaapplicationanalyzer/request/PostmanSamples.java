@@ -22,6 +22,7 @@ public final class PostmanSamples {
         /** 매체를 구분한 합성 본문. 기존 JSON body 필드는 호환 목적으로 유지한다. */
         public final RequestPayload payload;
         public final Map<String,String> headerVariables;
+        public final Map<String,String> fixedHeaders;
 
         /** 요청을 실행하지 않고 식별자, 메서드, 테스트 주소 및 합성 JSON 본문을 보존한다. */
         public Request(String id, String name, String method, RequestSample.Url url, String body) {
@@ -29,12 +30,15 @@ public final class PostmanSamples {
         }
         /** Header는 합성 변수명만 허용하고 실제 인증값은 보존하지 않는다. */
         public Request(String id,String name,String method,RequestSample.Url url,String body,Map<String,String> headers){
-            this(id,name,method,url,body==null?null:RequestPayload.json(body),headers,true);
+            this(id,name,method,url,body==null?null:RequestPayload.json(body),headers,Collections.emptyMap());
         }
         /** Form/Multipart를 포함한 합성 요청을 동일한 검증 경로에서 생성한다. */
-        public static Request withPayload(String id,String name,String method,RequestSample.Url url,RequestPayload payload,Map<String,String> headers){return new Request(id,name,method,url,payload,headers,true);}
-        private Request(String id,String name,String method,RequestSample.Url url,RequestPayload payload,Map<String,String> headers,boolean typed){
+        public static Request withPayload(String id,String name,String method,RequestSample.Url url,RequestPayload payload,Map<String,String> headers){return withPayload(id,name,method,url,payload,headers,Collections.emptyMap());}
+        public static Request withPayload(String id,String name,String method,RequestSample.Url url,RequestPayload payload,Map<String,String> headers,Map<String,String> fixedHeaders){return new Request(id,name,method,url,payload,headers,fixedHeaders);}
+        private Request(String id,String name,String method,RequestSample.Url url,RequestPayload payload,Map<String,String> headers,Map<String,String> fixedHeaders){
             this.headerVariables=Collections.unmodifiableMap(new LinkedHashMap<>(headers));for(Map.Entry<String,String> h:headerVariables.entrySet())if(!h.getKey().matches("[A-Za-z0-9][A-Za-z0-9_-]{0,79}")||!h.getValue().matches("header_[a-z0-9_]{1,80}"))throw new IllegalArgumentException("Header variable");
+            RequestSample.validateFixedHeaders(this.headerVariables,fixedHeaders);
+            this.fixedHeaders=Collections.unmodifiableMap(new LinkedHashMap<>(fixedHeaders));
             this.id = Objects.requireNonNull(id);
             this.name = Objects.requireNonNull(name);
             this.method = Objects.requireNonNull(method);
@@ -97,6 +101,7 @@ public final class PostmanSamples {
             // 실행 가능한 스크립트나 자동 인증 동작을 생성하지 않는다. 모든 호출은 사용자의 검토 대상이다.
             List<Object> headers = new ArrayList<>();
             for(Map.Entry<String,String> h:r.headerVariables.entrySet()){variables.add(h.getValue());headers.add(object("key",h.getKey(),"value","{{"+h.getValue()+"}}"));}
+            for(Map.Entry<String,String> h:r.fixedHeaders.entrySet())headers.add(object("key",h.getKey(),"value",h.getValue()));
             String module=moduleEvidence.apply(r);
             String description="API ID: "+r.id+" / "+lang.text("합성 요청. 테스트 주소·인증·업무 데이터 및 호출 부작용을 확인하세요.");
             if(!module.isEmpty())description+="\n"+module;

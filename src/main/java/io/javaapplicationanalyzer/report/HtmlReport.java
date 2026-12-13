@@ -16,7 +16,19 @@ final class HtmlReport {
 
     private HtmlReport(){}
 
-    static void write(Path file,List<Row> rows,List<String[]> schema,String notice,ReportLanguage lang)throws IOException{
+    static void write(Path file,List<Row> rows,List<String[]> schema,String notice,ReportLanguage lang,
+                      Map<String,List<String[]>> detailSchema)throws IOException{
+        boolean all=detailSchema.keySet().containsAll(Arrays.asList("API 상세","DB·SQL","데이터·호출 흐름","보안 진단"));
+        Set<String> visible=new LinkedHashSet<>();
+        if(!all){
+            for(List<String[]> columns:detailSchema.values())for(String[] column:columns)
+                Collections.addAll(visible,column[3].split("/"));
+            if(detailSchema.containsKey("API 상세"))Collections.addAll(visible,"ENTRY_SOURCE","PURPOSE","CATEGORY");
+            if(detailSchema.containsKey("보안 진단"))visible.addAll(REVIEW);
+            List<Row> selected=new ArrayList<>();
+            for(Row row:rows)if(detailSchema.keySet().stream().anyMatch(sheet->DetailProjection.relevant(row,sheet)))selected.add(row);
+            rows=selected;
+        }
         Map<String,String> labels=new HashMap<>();
         for(String[] column:schema)labels.put(column[2],lang.text(column[3]));
         try(BufferedWriter w=PrivateOutput.writer(file)){
@@ -52,21 +64,21 @@ final class HtmlReport {
             w.write("</tbody></table></section><section id=\"detail\" hidden aria-label=\""+localized(lang,"선택한 분석 상세","Selected record details")+"\"><button id=\"close-detail\" type=\"button\">"+localized(lang,"닫기","Close")+"</button><div id=\"detail-content\"></div></section></main>");
             for(int index=0;index<rows.size();index++){
                 RunCancellation.check();
-                writeDetail(w,rows.get(index),index,schema,labels,lang);
+                writeDetail(w,rows.get(index),index,schema,labels,lang,all?null:visible);
             }
             w.write("<script>");copyResource(w,"report-html.js");w.write("</script></body></html>");
         }
     }
 
-    private static void writeDetail(Writer w,Row row,int index,List<String[]> schema,Map<String,String> labels,ReportLanguage lang)throws IOException{
+    private static void writeDetail(Writer w,Row row,int index,List<String[]> schema,Map<String,String> labels,ReportLanguage lang,Set<String> visible)throws IOException{
         w.write("<template id=\"record-"+index+"\"><h2 tabindex=\"-1\">"+escape(value(row,"NAME_KO",lang))+"</h2>");
         w.write("<section class=\"group review\"><h3>"+localized(lang,"주요 점검 결과","Review summary")+"</h3><dl>");
-        for(String key:REVIEW)writeValue(w,key,row,labels,lang);
+        for(String key:REVIEW)if(visible==null||visible.contains(key))writeValue(w,key,row,labels,lang);
         w.write("</dl></section><details class=\"evidence\"><summary>"+localized(lang,"전체 분석 근거","Full analysis evidence")+"</summary>");
         String group=null;
         for(String[] column:schema){
             String key=column[2];
-            if(key.equals("PART")||REVIEW.contains(key))continue;
+            if(key.equals("PART")||REVIEW.contains(key)||visible!=null&&!visible.contains(key))continue;
             if(!column[1].equals(group)){
                 if(group!=null)w.write("</dl></section>");
                 group=column[1];

@@ -60,6 +60,8 @@ final class SemanticEntry {
         /** 실제 정적 보안 설정 후보와 소스 근거. 런타임 적용을 뜻하지 않는다. */
         final Map<String,String> relatedAccess=new LinkedHashMap<>();
         /** 정적으로 선택한 인가 선언. 실제 적용 여부는 AUTHN/AUTHZ에서 별도로 판단한다. */
+        ApiBoundary apiBoundary;
+        final Map<String,String> methodPermissions=new LinkedHashMap<>();
         String accessDeclaration="",accessDeclarationEvidence="";
         FindingScope accessDeclarationScope=FindingScope.UNKNOWN;
         String methodAccessEvidence="";
@@ -160,8 +162,12 @@ final class SemanticEntry {
     String domainLabel(){return legacyDomainLabel;}
     /** 설명이나 요청 후보에 복제된 보호값을 의미 결과가 출력 계층으로 넘어가기 전에 제거한다. */
     void protectCredentialMetadata(){
+        for(RouteCondition condition:routeConditions)if(!condition.input.isEmpty()&&credentials.protects(condition.kind.equals("params")?"query":condition.location(),condition.input)){
+            int separator=condition.value.indexOf('=');
+            if(separator>=0)credentials.remember(condition.value.substring(separator+1));
+        }
         for(Property key:Arrays.asList(Property.NAME_KO,Property.PURPOSE,Property.CATEGORY,Property.SPEC_DIFF,Property.ENTRY_SOURCE,
-                Property.REQ_PARAMS,Property.REQ_BODY,Property.RESPONSE,Property.DIAGNOSTICS,Property.CONTEXT,Property.CALL_READY,Property.DB_MAPPING)){
+                Property.REQ_PARAMS,Property.REQ_BODY,Property.RESPONSE,Property.DIAGNOSTICS,Property.CONTEXT,Property.CALL_READY,Property.CALL_HEADERS,Property.DB_MAPPING)){
             List<String> values=properties.get(key);
             if(values!=null)values.replaceAll(credentials::mask);
         }
@@ -170,12 +176,13 @@ final class SemanticEntry {
         for(int i=0;i<routeConditions.size();i++){
             RouteCondition condition=routeConditions.get(i);
             if(!credentials.containsProtected(condition.value))continue;
-            routeConditions.set(i,new RouteCondition(condition.kind,"",condition.level,condition.evidence,condition.credentialInput));
+            String input=credentials.protects(condition.kind.equals("params")?"query":condition.location(),condition.input)?condition.input:condition.credentialInput;
+            routeConditions.set(i,new RouteCondition(condition.kind,"",condition.level,condition.evidence,input,condition.input,condition.match));
             protectedCondition=true;
         }
         if(credentials.containsProtected(responseStructure))responseStructure=null;
         if(protectedCondition||credentials.containsProtected(requestStructure)||syntheticRequest!=null&&(
-                credentials.containsProtected(syntheticRequest.pathValues)||credentials.containsProtected(syntheticRequest.queryValues)
+                credentials.containsProtected(syntheticRequest.pathValues)||credentials.containsProtected(syntheticRequest.queryValues)||credentials.containsProtected(syntheticRequest.fixedHeaders)
                 ||credentials.containsProtected(syntheticRequest.jsonBody)||syntheticRequest.payload!=null&&
                 (credentials.containsProtected(syntheticRequest.payload.json)||syntheticRequest.payload.parts.stream().anyMatch(part->credentials.containsProtected(part.value))))){
             syntheticRequest=null;

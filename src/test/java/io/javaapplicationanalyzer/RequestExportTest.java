@@ -61,6 +61,7 @@ public final class RequestExportTest {
             boolean rejected=false; try { RequestSample.curlTemplate("GET",unknown,null,Collections.singletonMap("Bad\r\nHeader","header_test")); } catch(IllegalArgumentException expected){rejected=true;}
             check(rejected,"header injection rejected");
             StringWriter writer=new StringWriter();Json.write(writer,Arrays.asList((byte)3,(short)250));check(writer.toString().equals("[3,250]"),"numeric JSON types");
+            FixtureAccess.publicRoutes(input);
             Path out=root.resolve("json-only");int code=JaaCli.run(new String[]{"--source",input.toString(),"--output",out.toString(),"--format","json"},new PrintWriter(new StringWriter()),new PrintWriter(new StringWriter()));
             check(code==3 && Files.exists(out.resolve(rows.get("/json").get("API_ID")+"-request.json")),"JSON-only output preserves body files referenced by cURL");
             Object parsed=JsonReader.parse(new String(Files.readAllBytes(out.resolve(rows.get("/json").get("API_ID")+"-request.json")),StandardCharsets.UTF_8));

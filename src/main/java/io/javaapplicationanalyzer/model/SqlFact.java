@@ -46,6 +46,9 @@ public final class SqlFact {
     public final String safeStatement,condition;
     /** 단일 테이블의 비한정 SELECT * 문장에서 확인한 DDL 대조 대상. */
     public final String simpleStarTable;
+    /** DDL에서 해석된 조회 후보와 근거. 실제 DB의 검증된 조회 컬럼과 구별한다. */
+    public final List<String> ddlStarColumns;
+    public final String ddlStarEvidence;
     public final Confidence confidence;
     public final List<TableUse> tables;
     public final List<ColumnUse> columns;
@@ -63,20 +66,26 @@ public final class SqlFact {
         this(language,operation,where,safeStatement,condition,tables,columns,diagnostics,simpleStarTable,-1);
     }
     public SqlFact(Language language,Operation operation,boolean where,String safeStatement,String condition,Collection<TableUse> tables,Collection<ColumnUse> columns,Collection<String> diagnostics,String simpleStarTable,int positionalCount){
-        this(language,operation,where,safeStatement,condition,tables,columns,diagnostics,simpleStarTable,Collections.emptyList(),positionalCount);
+        this(language,operation,where,safeStatement,condition,tables,columns,diagnostics,simpleStarTable,Collections.emptyList(),positionalCount,Collections.emptyList(),"");
     }
-    private SqlFact(Language language,Operation operation,boolean where,String safeStatement,String condition,Collection<TableUse> tables,Collection<ColumnUse> columns,Collection<String> diagnostics,String simpleStarTable,Collection<DataSource> dataSources,int positionalCount){
+    private SqlFact(Language language,Operation operation,boolean where,String safeStatement,String condition,Collection<TableUse> tables,Collection<ColumnUse> columns,Collection<String> diagnostics,String simpleStarTable,Collection<DataSource> dataSources,int positionalCount,Collection<String> ddlStarColumns,String ddlStarEvidence){
         this.language=Objects.requireNonNull(language);this.operation=Objects.requireNonNull(operation);this.where=where;this.safeStatement=Objects.requireNonNull(safeStatement);this.condition=Objects.requireNonNull(condition);
         this.simpleStarTable=Objects.requireNonNull(simpleStarTable);
         this.tables=Collections.unmodifiableList(new ArrayList<>(tables));this.columns=Collections.unmodifiableList(new ArrayList<>(columns));this.diagnostics=Collections.unmodifiableList(new ArrayList<>(diagnostics));
         this.dataSources=Collections.unmodifiableList(new ArrayList<>(dataSources));
         this.positionalCount=positionalCount;
+        this.ddlStarColumns=FrozenValues.list(ddlStarColumns);
+        this.ddlStarEvidence=ddlStarEvidence;
         confidence=this.diagnostics.isEmpty()?(language==Language.SQL?Confidence.CONFIRMED:Confidence.INFERRED):Confidence.PARTIAL;
     }
     /** 동적 SQL 후보는 구조가 같아도 실행 조건이 다르므로 별도 형태로 유지한다. */
-    public SqlFact withCondition(String condition){return new SqlFact(language,operation,where,safeStatement,condition,tables,columns,diagnostics,simpleStarTable,dataSources,positionalCount);}
+    public SqlFact withCondition(String condition){return new SqlFact(language,operation,where,safeStatement,condition,tables,columns,diagnostics,simpleStarTable,dataSources,positionalCount,ddlStarColumns,ddlStarEvidence);}
 
     public SqlFact withDataSources(Collection<DataSource> dataSources){
-        return new SqlFact(language,operation,where,safeStatement,condition,tables,columns,diagnostics,simpleStarTable,dataSources,positionalCount);
+        return new SqlFact(language,operation,where,safeStatement,condition,tables,columns,diagnostics,simpleStarTable,dataSources,positionalCount,ddlStarColumns,ddlStarEvidence);
+    }
+
+    public SqlFact withDdlStar(Collection<String> candidates,String evidence){
+        return new SqlFact(language,operation,where,safeStatement,condition,tables,columns,diagnostics,simpleStarTable,dataSources,positionalCount,candidates,evidence);
     }
 }

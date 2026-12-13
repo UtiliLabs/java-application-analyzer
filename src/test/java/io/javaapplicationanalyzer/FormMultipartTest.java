@@ -79,6 +79,7 @@ public final class FormMultipartTest {
                 +"@PostMapping(path=\"/model-unwritable\",consumes=\"application/x-www-form-urlencoded\") String noWrite(@ModelAttribute NoWrite form){return null;}"
                 +"} class MemberForm { @JsonProperty(\"json_name\") @NotBlank String memberId; @Min(18) int age; public void setMemberId(String v){memberId=v;} public void setAge(int v){age=v;} } class NoWrite { String phoneNo; }";
             Files.write(input.resolve("Api.java"),source.getBytes(StandardCharsets.UTF_8));
+            FixtureAccess.publicRoutes(input);
             String spec="{\"openapi\":\"3.0.3\",\"paths\":{\"/form\":{\"post\":{\"requestBody\":{\"content\":{\"application/x-www-form-urlencoded\":{\"schema\":{\"type\":\"object\",\"required\":[\"email\",\"sizes\"],\"properties\":{\"email\":{\"type\":\"string\"},\"sizes\":{\"type\":\"array\",\"items\":{\"type\":\"integer\"}},\"label\":{\"type\":\"string\"}}}}}}}}}";
             Files.write(input.resolve("openapi.json"),spec.getBytes(StandardCharsets.UTF_8));
             JavaSourceAnalyzer.Result r=new JavaSourceAnalyzer().analyze(new SourceScanner().scan(input),"http://localhost:8080");

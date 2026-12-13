@@ -53,7 +53,7 @@ public final class Settings {
         conditions.clear();for(Object item:list(privacy,"transforms")){TransformRule x=new TransformRule(map(item));if(!policyIds.add(x.id)||!conditions.add(x.owner+"|"+x.method+"|"+x.inputType+"|"+x.invocation))throw invalid();tr.add(x);}
         if(pr.size()>1000||tr.size()>1000)throw invalid();privacyRules=Collections.unmodifiableList(pr);transforms=Collections.unmodifiableList(tr);
         output=new OutputPlan(cli.getOrDefault("--format",joined(r,"formats","xlsx,json,postman,openapi")),cli.getOrDefault("--report",joined(r,"reports","all")));
-        baseUrl=cli.getOrDefault("--base-url",string(api,"baseUrl",""));profile=cli.getOrDefault("--profile",string(api,"profile",""));if(!profile.matches("[A-Za-z0-9_.-]{0,80}"))throw invalid();failOn=cli.getOrDefault("--fail-on","").toUpperCase(Locale.ROOT);if(!Arrays.asList("","CRITICAL","HIGH","MEDIUM","LOW").contains(failOn))throw invalid();
+        baseUrl=cli.getOrDefault("--base-url",string(api,"baseUrl",""));profile=cli.getOrDefault("--profile",string(api,"profile",""));if(!validProfile(profile))throw invalid();failOn=cli.getOrDefault("--fail-on","").toUpperCase(Locale.ROOT);if(!Arrays.asList("","CRITICAL","HIGH","MEDIUM","LOW").contains(failOn))throw invalid();
         dictionary=Collections.unmodifiableMap(stringMap(section(raw,"dictionary")));for(Map.Entry<String,String> e:dictionary.entrySet())if(!e.getKey().matches("[A-Za-z0-9_]{1,64}")||!e.getValue().matches("[가-힣A-Za-z0-9 ()·_-]{1,60}"))throw invalid();
         Map<String,SecurityRule> custom=new LinkedHashMap<>();
         for(Object item:list(sec,"rules")){SecurityRule rule=new SecurityRule(map(item));if(!policyIds.add(rule.id)||custom.put(rule.id,rule)!=null||SecurityRules.exists(rule.id))throw invalid();}
@@ -301,5 +301,7 @@ public final class Settings {
     }
     private static PolicyLockError lockConflict(){return new PolicyLockError();}
     /** 오류 메시지에 입력 원문을 포함하지 않는다. */
+    /** 비어 있으면 프로필을 지정하지 않은 상태다. */
+    public static boolean validProfile(String value){return value!=null&&value.matches("[A-Za-z0-9_.-]{0,80}");}
     private static IllegalArgumentException invalid(){return new IllegalArgumentException("JAA_CONFIG_INVALID");}
 }

@@ -37,7 +37,7 @@ public final class SecurityRules {
         add("WEAK_DIGEST","MEDIUM","CWE-328",EvidenceType.DECLARATION,"Java JCA / MessageDigest","MD5/SHA-1 명시 사용 후보","보안 용도에서 충돌 저항성 부족","목적에 적합한 안전한 해시 사용","비보안 체크섬이면 보안 처리와 분리","MessageDigest.getInstance(\"SHA-256\")","사용 목적 확인. 비밀번호는 별도 비밀번호 해시 알고리즘 필요");
         add("WEAK_CIPHER","HIGH","CWE-327",EvidenceType.DECLARATION,"Java JCE / Cipher","DES/3DES/RC4/ECB 또는 모드 미지정 AES 암호 변환 선언 후보 (provider 기본값 미확인)","기밀성 저하 가능","검증된 인증 암호 및 키 관리 사용","기존 암호문 마이그레이션 계획 수립","Cipher.getInstance(\"AES/GCM/NoPadding\")","고유 nonce, 키 관리, 인증 태그 및 호환성 검증");
         add("CRYPTO_FIXED_KEY","HIGH","CWE-321",EvidenceType.DECLARATION,"Java JCE / SecretKeySpec","표준 SecretKeySpec 생성자에 직접 고정 바이트 배열 또는 문자열 리터럴 변환 전달 (값 비출력)","암호화 키가 코드·배포물에서 재현되거나 공유될 위험","독립적인 비밀관리 및 안전한 키 생성·주입 사용","개발 합성 키는 테스트 범위에 격리하고 실제 키와 분리","보호된 키 공급원에서 읽은 바이트 배열로 SecretKeySpec 생성","실제 사용 목적·키 출처·공개 여부·교체 계획 확인");
-        add("CRYPTO_FIXED_IV","HIGH","CWE-329",EvidenceType.DECLARATION,"Java JCE / IvParameterSpec, GCMParameterSpec","표준 IvParameterSpec 또는 GCMParameterSpec에 직접 고정 바이트 배열 전달 (값 비출력)","같은 키에서 IV/nonce 재사용 시 암호 모드에 따라 기밀성·무결성 저하 위험","암호 모드에 맞는 예측 불가능성 또는 유일성이 보장되는 IV/nonce 적용","검증된 암호 API의 자동 생성 기능 또는 충돌 방지 전략 사용","암호 모드의 요구사항에 맞게 생성한 IV/nonce를 암호문과 함께 관리","암호화/복호화 모드·동일 키 재사용·실제 IV/nonce 생성 및 보존 정책 확인");
+        add("CRYPTO_FIXED_IV","HIGH","",EvidenceType.DECLARATION,"Java JCE / IvParameterSpec, GCMParameterSpec","표준 IvParameterSpec 또는 GCMParameterSpec에 직접 고정 바이트 배열 전달 (값 비출력)","같은 키에서 IV/nonce 재사용 시 암호 모드에 따라 기밀성·무결성 저하 위험","암호 모드에 맞는 예측 불가능성 또는 유일성이 보장되는 IV/nonce 적용","검증된 암호 API의 자동 생성 기능 또는 충돌 방지 전략 사용","암호 모드의 요구사항에 맞게 생성한 IV/nonce를 암호문과 함께 관리","암호화/복호화 모드·동일 키 재사용·실제 IV/nonce 생성 및 보존 정책 확인");
         add("SECRET_HARDCODE","HIGH","CWE-798",EvidenceType.DECLARATION_OR_CONFIGURATION,"Java source and supported Spring Boot settings","비밀 관련 이름에 문자열 리터럴 대입 후보 (값 비출력)","소스 또는 배포물에 비밀 노출 가능","비밀 관리 서비스 또는 보호된 실행 환경에서 주입","개발용 합성 값은 테스트 전용 파일로 분리","System.getenv(\"APP_SECRET\")","실제 비밀인지 확인하고 이미 노출된 키는 교체; 환경변수 접근 통제 확인");
         add("RANDOM_WEAK","MEDIUM","CWE-338",EvidenceType.DECLARATION,"Java / java.util.Random","java.util.Random 사용 후보; 보안 목적 미확인","보안 토큰에 사용 시 예측 가능","보안 목적에는 SecureRandom 사용","비보안 시뮬레이션은 분리","new java.security.SecureRandom()","실제 사용 목적 및 시드 관리 확인");
         add("DESERIALIZATION","HIGH","CWE-502",EvidenceType.DECLARATION,"Java Serialization / ObjectInputStream","ObjectInputStream 생성 후보; 입력 출처 및 필터 미확인","신뢰하지 않는 역직렬화 입력의 위험","신뢰하지 않는 Java 직렬화 입력을 피함","필요 시 엄격한 허용 타입/크기 제한 및 격리","검증된 DTO 기반 데이터 형식으로 대체","스트림 원천, 허용 타입, 필터 및 런타임 버전 확인");
@@ -65,7 +65,7 @@ public final class SecurityRules {
         add("RATE_LIMIT","MEDIUM","CWE-770",EvidenceType.DECLARATION,"Local request limiting declarations","요청량 제한 선언 또는 외부 적용 범위 수동 점검","업무 정책에 비해 제한이 약하면 공유 자원 고갈 가능","엔드포인트와 호출 주체에 맞춘 요청 제한 적용","Gateway 제한과 서비스 자원 제한을 함께 검토","업무상 승인된 요청량과 초과 시 처리 방식을 정책으로 설정","실제 적용 경로·프록시·환경별 임계값·초과 응답 및 우회 경로 확인");
         add("API_EXCESS_DATA","MEDIUM","CWE-201",EvidenceType.CORRELATION,"Spring API response and protected field classification","응답에서 개인신용정보·민감정보·고유식별정보 분류 근거를 확인; 업무상 최소 제공 필요성 미확인","필요 이상의 보호정보 제공 가능성","업무에 필요한 응답 DTO와 필드 허용 목록 정의","권한별 응답 필드 분리 및 검증된 마스킹","외부 응답 전용 DTO로 최소 필드만 매핑","업무 목적·법적 근거·인가 및 실제 직렬화 결과 확인");
         add("API_MASS_ASSIGNMENT","HIGH","CWE-915",EvidenceType.DECLARATION,"Spring MVC / RequestBody and persistence entities","Entity 타입이 요청 Body 선언에 직접 사용됨; 실제 저장 경로·허용 필드 통제 미확인","클라이언트가 의도하지 않은 내부 속성에 값을 바인딩할 가능성","별도 입력 DTO와 명시적 필드 매핑 사용","서버 내부에서 권한별 변경 가능 필드를 검증","요청 전용 DTO의 허용 필드만 Entity에 반영","직렬화 제외 설정·저장 경로·권한별 변경 필드 확인");
-        add("SESSION_COOKIE","MEDIUM","CWE-614",EvidenceType.CONFIGURATION,"Spring Boot / session cookie settings","세션 쿠키 Secure 또는 HttpOnly 비활성화 선언 후보","인증 쿠키의 노출 위험 증가 가능","HTTPS 환경에서 Secure 및 HttpOnly 활성화","개발 환경은 운영 프로필과 분리","server.servlet.session.cookie.secure=true; server.servlet.session.cookie.http-only=true","실제 응답 Set-Cookie 속성 및 인증 방식 확인");
+        add("SESSION_COOKIE","MEDIUM","",EvidenceType.CONFIGURATION,"Spring Boot / session cookie settings","세션 쿠키 Secure 또는 HttpOnly 비활성화 선언 후보","인증 쿠키의 노출 위험 증가 가능","HTTPS 환경에서 Secure 및 HttpOnly 활성화","개발 환경은 운영 프로필과 분리","server.servlet.session.cookie.secure=true\nserver.servlet.session.cookie.http-only=true","실제 응답 Set-Cookie 속성 및 인증 방식 확인");
         add("FILE_UPLOAD","HIGH","CWE-434",EvidenceType.DECLARATION,"Spring / MultipartFile","표준 MultipartFile.transferTo 호출 선언 후보; 업로드 검증 및 저장 범위 미확인","파일 유형·크기·저장 경로 통제가 부족하면 비인가 파일 저장 위험","파일 크기와 허용 유형을 검증하고 서버 생성 식별자로 격리 저장","업로드 저장소 실행 권한 차단 및 검사 절차 적용","허용 크기·유형 검증 후 서버 생성 경로에 저장","파일 원천·실제 검증·저장 경계 및 음성 테스트 확인");
         add("ERROR_LEAK","MEDIUM","CWE-209",EvidenceType.DECLARATION,"Spring MVC / exception handlers","명시 예외 처리 메서드에서 예외 메시지 직접 반환 후보","내부 오류·구현 정보 노출 가능성","외부 응답에 고정 오류 코드와 안전한 메시지 사용","상세 원인은 접근 제어된 로그에 별도로 기록","return ResponseEntity.badRequest().body(\"요청 처리 실패\");","실제 예외 메시지·응답 매체·예외 처리 적용 여부 확인");
         add("PRIVACY_TRANSFER","HIGH","CWE-201",EvidenceType.FLOW,"Supported HTTP request bodies","보호정보가 지원 HTTP 요청 본문 인자에 원본 또는 인코딩/복호화 상태로 도달하는 후보","불필요한 데이터 제공 또는 보호 미흡 가능성","업무 목적에 필요한 최소 필드 및 검증된 보호 적용","송신 권한·수신 주체·보존 기간·전송 구간 통제 확인","필요한 최소 필드로 구성한 송신 전용 DTO 사용","실제 요청 내용·데이터 보호 정책·수신 권한·TLS 및 업무 목적 확인");
@@ -166,9 +166,34 @@ public final class SecurityRules {
         return standards;
     }
     /** 원문 비밀값 없이 개별 이슈와 조치의 대응을 생성한다. */
+    /** 간결한 업무 표시명은 규칙 ID와 분리하고 원래 기준 및 판단 상태는 상세 결과에 보존한다. */
+    public static String businessCaption(String id,boolean english){
+        switch(id){
+            case "API_CSRF_DISABLED":return english?"CSRF protection for session-based changes":"세션 인증 변경 요청의 CSRF 보호";
+            case "API_OBJECT_ACCESS":return english?"Evidence of object ownership checks":"요청 대상의 객체 소유권 검증";
+            case "API_EXCESS_DATA":return english?"Minimum disclosure of protected response data":"응답 보호정보 최소 제공";
+            case "API_AUTHZ":return english?"Effective access restrictions":"접근 권한 적용 조건";
+            case "API_AUTH_MISSING":return english?"Authentication requirements in source and specification":"소스와 명세의 인증 요구 일치 여부";
+            case "SQL_INPUT":return english?"Validation of values reaching SQL":"SQL에 전달되는 입력 검증";
+            case "SQL_UNBOUNDED":return english?"Scope of SQL updates or deletes":"SQL 수정·삭제 범위 제한";
+            case "HTTP_CLEAR":return english?"Cleartext HTTP transmission":"평문 HTTP 전송";
+            case "FILE_UPLOAD":return english?"Uploaded file validation":"업로드 파일 검증";
+            case "PATH_INPUT":return english?"File path confinement":"파일 접근 경로 제한";
+            case "PRIVACY_LOG":return english?"Protection of personal data in logs":"로그의 개인정보 보호";
+            default:
+                Rule rule=RULES.get(id);
+                if(rule==null)return english?"Configured security rule match":"설정한 사용자 보안 규칙의 일치 조건";
+                return english?rule.technology:rule.reason;
+        }
+    }
     static SemanticEntry candidateEntry(String rule,String location,String discriminator){return candidateEntry(rule,location,discriminator,FindingScope.UNKNOWN);}
     /** 지원된 정적 조건 전체가 충족된 경우에만 호출한다. 실제 운영의 악용 가능성을 보장하지 않는다. */
     static SemanticEntry candidateEntry(String rule,String location,String discriminator,FindingScope scope){return issue(rule,location,discriminator,false,scope);}
+    static SemanticEntry candidateEntry(String rule,String location,String discriminator,FindingScope scope,String standard,String reason){
+        Rule base=Objects.requireNonNull(RULES.get(rule));
+        Rule specific=new Rule(base.id,base.severity,standard,base.evidenceType,base.technology,reason,base.impact,base.fix,base.alternative,base.example,base.check);
+        return issue(specific,location,discriminator,false,scope,"");
+    }
     static SemanticEntry confirmed(String rule,String location,String discriminator,FindingScope scope){return issue(rule,location,discriminator,true,scope);}
     /** API별 SQL 흐름 이슈를 SQL 전역 이슈로 승격하지 않고 실제 선언 범위만 연결한다. */
     static SemanticEntry sqlCandidate(String rule,String location,String discriminator,FindingScope scope,String sqlId){return issue(rule,location,discriminator,false,scope,sqlId);}

@@ -111,7 +111,10 @@ public final class Yaml {
         void value(List<String> keys, int start, int end, boolean string, boolean plainString);
     }
 
-    private Yaml(String src, DataVisitor visitor) {
+    private final boolean exactNumbers;
+
+    private Yaml(String src, DataVisitor visitor,boolean exactNumbers) {
+        this.exactNumbers=exactNumbers;
         this.visitor = visitor;
         dataKeys = visitor == null ? null : new ArrayList<String>();
         raw = src.split("\n", -1);
@@ -144,6 +147,15 @@ public final class Yaml {
 
     /** UTF-8 바이트를 엄격하게 해석해 파싱한다(BOM 1개 허용, 잘못된 바이트는 오류). */
     public static Document parse(byte[] bytes) {
+        return parse(bytes,false);
+    }
+
+    /** 명세의 숫자 제약을 부동소수점 반올림 없이 보존한다. */
+    public static Document parseSpecification(byte[] bytes) {
+        return parse(bytes,true);
+    }
+
+    private static Document parse(byte[] bytes,boolean exactNumbers) {
         if (bytes.length > MAX_BYTES) {
             throw new YamlError("TOO_LARGE", 0, 0);
         }
@@ -167,26 +179,26 @@ public final class Yaml {
             throw new YamlError("INVALID_UTF8", line, 1);
         }
         out.flip();
-        return parse(out.toString());
+        return parse(out.toString(),null,exactNumbers);
     }
 
     /** 문자열을 파싱한다(BOM 문자 거부). */
-    public static Document parse(String s) { return parse(s, null); }
+    public static Document parse(String s) { return parse(s,null,false); }
 
     /** 기존 지원 YAML 문법으로 검증하면서 실제 값의 위치만 전달한다(업무 데이터 전용). */
     public static void visitData(String s, DataVisitor visitor) {
         if (visitor == null) { throw new IllegalArgumentException("visitor required"); }
-        parse(s, visitor);
+        parse(s,visitor,false);
     }
 
-    private static Document parse(String s, DataVisitor visitor) {
+    private static Document parse(String s,DataVisitor visitor,boolean exactNumbers) {
         if (s.length() > MAX_BYTES) {
             throw new YamlError("TOO_LARGE", 0, 0);
         }
         if (s.indexOf((char) 0xFEFF) >= 0) {
             throw new YamlError("EXTRA_BOM", 0, 0);
         }
-        Yaml y = new Yaml(s, visitor);
+        Yaml y = new Yaml(s,visitor,exactNumbers);
         if (y.lines.isEmpty()) {
             return new Document(null, y.positions);
         }
@@ -463,7 +475,7 @@ public final class Yaml {
     }
 
     /** 스칼라 또는 스칼라 flow 목록을 해석한다. */
-    private static Object scalarOrFlow(String rest, int no, int col) {
+    private Object scalarOrFlow(String rest, int no, int col) {
         String v = rest.trim();
         if (v.startsWith("[")) {
             return flowList(v, no, col);
@@ -478,10 +490,14 @@ public final class Yaml {
         if (v.startsWith("|")) {
             throw new YamlError("BLOCK_SCALAR_POSITION", no, col);
         }
-        return scalar(v, no, col);
+        return scalar(v,no,col,exactNumbers);
     }
 
     static Object scalar(String v, int no, int col) {
+        return scalar(v,no,col,false);
+    }
+
+    private static Object scalar(String v,int no,int col,boolean exactNumbers) {
         checkIndicators(v, no, col);
         if (v.startsWith("\"") || v.startsWith("'")) {
             int end = closingQuote(v, 0, no, col);
@@ -500,6 +516,12 @@ public final class Yaml {
         }
         if (p.equals("null") || p.equals("~")) {
             return null;
+        }
+        if(exactNumbers&&p.matches("-?(?:0|[1-9][0-9]*)(?:\\.[0-9]+)?(?:[eE][+-]?[0-9]+)?")){
+            // 구문상 숫자인 초과 입력은 문자열로 바꾸지 않는다. 개별 제약에 미해결을 전파한다.
+            if(p.length()>100)return null;
+            try{return new java.math.BigDecimal(p);}
+            catch(NumberFormatException invalid){return null;}
         }
         if (p.matches("-?(0|[1-9][0-9]{0,17})")) {
             return Long.valueOf(p);
@@ -601,7 +623,7 @@ public final class Yaml {
     }
 
     /** 스칼라만 담는 한 줄 flow 목록 [a, "b, c", 'd']. 중첩 목록·mapping은 거부. */
-    private static List<Object> flowList(String v, int no, int col) {
+    private List<Object> flowList(String v, int no, int col) {
         String t = stripCommentAfterBracket(v, no, col);
         String inner = t.substring(1, t.length() - 1).trim();
         List<Object> out = new ArrayList<Object>();
@@ -627,7 +649,7 @@ public final class Yaml {
             if (item.isEmpty()) {
                 throw new YamlError("EMPTY_FLOW_ITEM", no, col + i);
             }
-            out.add(scalar(item, no, col + i));
+            out.add(scalar(item,no,col+i,exactNumbers));
             i = j + 1;
         }
         return out;

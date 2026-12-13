@@ -41,7 +41,7 @@ public final class StageCoverageTest {
             entry(stage(snapshot,AnalysisCoverage.Stage.DISCOVERY),AnalysisCoverage.State.COMPLETE,1L,1,0);
             entry(stage(snapshot,AnalysisCoverage.Stage.DECLARATION),AnalysisCoverage.State.COMPLETE,3L,3,0);
             DeclarationCensus census=new DeclarationCensus();
-            census.enumerate("A.java",JavaAstParser.parse(input.files.get(0),settings).get(0).tree);
+            census.enumerate("A.java",JavaAstParser.parse(input.files.get(0),settings.maxFileBytes,settings::decode).get(0).tree);
             entry(census.reconcile(snapshot.symbols,true),AnalysisCoverage.State.COMPLETE,3L,3,0);
             entry(census.reconcile(snapshot.symbols.subList(0,2),true),AnalysisCoverage.State.PARTIAL,3L,2,1);
             List<SymbolFact> duplicateSymbols=new ArrayList<>(snapshot.symbols);duplicateSymbols.add(snapshot.symbols.get(0));

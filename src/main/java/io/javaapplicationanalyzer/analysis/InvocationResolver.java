@@ -3,7 +3,6 @@ package io.javaapplicationanalyzer.analysis;
 import io.javaapplicationanalyzer.analysis.JavaDeclarationIndex.Type;
 import io.javaapplicationanalyzer.analysis.JavaDeclarationIndex.Unit;
 import io.javaapplicationanalyzer.analysis.syntax.Syntax.*;
-import io.javaapplicationanalyzer.config.Settings;
 import java.util.*;
 
 /** Run-owned common invocation declaration resolver. Produces static candidates,
@@ -11,7 +10,7 @@ import java.util.*;
 final class InvocationResolver {
     private final JavaDeclarationIndex index;
     private final DeclaredTypeResolver declaredTypes;
-    private final Settings settings;
+    private final ResolutionLimits limits;
     final FieldConstants fieldConstants=new FieldConstants();
     private final Map<Type,Map<String,String>> ownerVariables=new IdentityHashMap<>();
     private final Map<MethodTree,Map<String,String>> methodVariables=new IdentityHashMap<>();
@@ -34,7 +33,7 @@ final class InvocationResolver {
         @Override public boolean equals(Object other){return other instanceof DispatchKey&&receiver==((DispatchKey)other).receiver&&declaration==((DispatchKey)other).declaration;}
     }
     void bindHierarchy(TypeHierarchy hierarchy){if(this.hierarchy!=null)throw new IllegalStateException("hierarchy already bound");this.hierarchy=Objects.requireNonNull(hierarchy);this.runtimeTypes=new RuntimeTypeRelations(index,hierarchy,this);this.applicability=new InvocationApplicability(runtimeTypes,this);}
-    InvocationResolver(JavaDeclarationIndex index,DeclaredTypeResolver declaredTypes,Settings settings){this.index=Objects.requireNonNull(index);this.declaredTypes=Objects.requireNonNull(declaredTypes);this.settings=Objects.requireNonNull(settings);}
+    InvocationResolver(JavaDeclarationIndex index,DeclaredTypeResolver declaredTypes,ResolutionLimits limits){this.index=Objects.requireNonNull(index);this.declaredTypes=Objects.requireNonNull(declaredTypes);this.limits=Objects.requireNonNull(limits);}
     RuntimeTypeRelations runtimeTypes(){return runtimeTypes;}
     CaptureTypes.Bounds captureBounds(String type){return declaredTypes.captures.get(type);}
     private String readUpper(String type){
@@ -548,7 +547,7 @@ final class InvocationResolver {
 
     private FieldSearch fieldSearch(Type owner,String concrete,String name,Set<Type> active,int depth,int[] steps){
         if(Thread.currentThread().isInterrupted())throw new java.util.concurrent.CancellationException();
-        if(depth>settings.maxCallDepth||++steps[0]>settings.maxPathsPerEntry||!active.add(owner))return new FieldSearch(null,true);
+        if(depth>limits.maxCallDepth||++steps[0]>limits.maxPathsPerEntry||!active.add(owner))return new FieldSearch(null,true);
         try{
             Map<String,String> environment=TypeEnvironment.owner(owner,concrete);
             if(environment==null)return new FieldSearch(null,true);
@@ -781,6 +780,14 @@ final class InvocationResolver {
             MemberSelectTree member=(MemberSelectTree)call.getMethodSelect();
             ExpressionTree receiver=PathValueSemantics.unwrap(member.getExpression());
             String name=member.getIdentifier();
+            if(call.getArguments().isEmpty()&&name.equals("newInstance")){
+                String standard=StandardReceiver.staticType(receiver,key->receivers.containsKey(key)||budget.typeShadowed.test(key),key->lexicalType(caller,key));
+                if("javax.xml.parsers.DocumentBuilderFactory".equals(standard)&&scopedTypes(caller.u,standard).isEmpty())return standard;
+            }
+            if(call.getArguments().isEmpty()&&name.equals("newDocumentBuilder")){
+                String factory=argumentType(caller,receiver,receivers,depth+1,null,budget);
+                if("javax.xml.parsers.DocumentBuilderFactory".equals(factory)&&scopedTypes(caller.u,factory).isEmpty())return "javax.xml.parsers.DocumentBuilder";
+            }
             if(CollectionExecution.possibleMethod(name)){
                 String collectionType=argumentType(caller,receiver,receivers,depth+1,null,budget);
                 CollectionExecution.Operation collection=collectionOperation(caller,call,collectionType,receivers,budget,depth);
@@ -1022,7 +1029,7 @@ final class InvocationResolver {
     }
     /** 선언 계층을 조회한다. 가려진 부모 시그니처는 제외하고 서로 다른 부모의 모호한 선언은 보존한다. */
     List<Target> methodChoices(Type owner,Type caller,String name,int arity,boolean staticOnly,Set<Type> active,int depth,int[] visited,Type receiver){
-        if(depth>settings.maxCallDepth||++visited[0]>settings.maxPathsPerEntry||!active.add(owner))return null;
+        if(depth>limits.maxCallDepth||++visited[0]>limits.maxPathsPerEntry||!active.add(owner))return null;
         try{
             List<Target> local=new ArrayList<>(),inherited=new ArrayList<>();
             for(MethodTree m:owner.namedMethods(name)){
@@ -1114,7 +1121,7 @@ final class InvocationResolver {
             if(Thread.currentThread().isInterrupted())throw new java.util.concurrent.CancellationException();
             boolean possibleOwn=false;
             for(MethodTree method:child.namedMethods(target.method.getName())){
-                if(++inspected[0]>settings.maxPathsPerEntry){ambiguous=true;break search;}
+                if(++inspected[0]>limits.maxPathsPerEntry){ambiguous=true;break search;}
                 Set<Modifier> candidateFlags=method.getModifiers().getFlags();
                 if(method.getReturnType()==null||candidateFlags.contains(Modifier.STATIC)||candidateFlags.contains(Modifier.PRIVATE))continue;
                 if(method.getParameters().size()!=target.method.getParameters().size()){
@@ -1129,7 +1136,7 @@ final class InvocationResolver {
             if(inheritedContract&&!possibleOwn&&child.c.getKind()==Tree.Kind.CLASS&&!child.c.getModifiers().getFlags().contains(Modifier.ABSTRACT)){
                 Type parent=exactSuperclass(child);
                 InheritedBody implementation=parent==null?(child.c.getExtendsClause()==null?InheritedBody.ABSENT:InheritedBody.UNKNOWN):inheritedInterfaceBody(parent,target,signature,inherited,inspected,0);
-                if(inspected[0]>settings.maxPathsPerEntry){ambiguous=true;break;}
+                if(inspected[0]>limits.maxPathsPerEntry){ambiguous=true;break;}
                 if(implementation.unresolved)ambiguous=true;
                 if(implementation.target!=null){ambiguous=true;if(included.add(implementation.target.method))alternatives.add(implementation.target);}
             }
@@ -1240,13 +1247,13 @@ final class InvocationResolver {
      * abstract overrides and cycles stop the search rather than skipping a body. */
     private InheritedBody inheritedInterfaceBody(Type owner,Target contract,List<String> signature,Map<Type,InheritedBody> memo,int[] inspected,int depth){
         if(Thread.currentThread().isInterrupted())throw new java.util.concurrent.CancellationException();
-        if(depth>settings.maxCallDepth||++inspected[0]>settings.maxPathsPerEntry)return InheritedBody.UNKNOWN;
+        if(depth>limits.maxCallDepth||++inspected[0]>limits.maxPathsPerEntry)return InheritedBody.UNKNOWN;
         InheritedBody cached=memo.get(owner);if(cached!=null)return cached;
         // Mark before recursion to terminate even malformed cyclic source.
         memo.put(owner,InheritedBody.UNKNOWN);
         Target found=null;boolean possible=false;
         for(MethodTree method:owner.namedMethods(contract.method.getName())){
-            if(++inspected[0]>settings.maxPathsPerEntry)return InheritedBody.UNKNOWN;
+            if(++inspected[0]>limits.maxPathsPerEntry)return InheritedBody.UNKNOWN;
             if(method.getReturnType()==null)continue;
             if(method.getParameters().size()!=signature.size()){
                 if(method.getParameters().stream().anyMatch(VariableTree::isVarArgs)&&signature.size()>=method.getParameters().size()-1)return InheritedBody.UNKNOWN;

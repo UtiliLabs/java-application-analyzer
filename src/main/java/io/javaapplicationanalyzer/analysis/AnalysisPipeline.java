@@ -50,6 +50,15 @@ public final class AnalysisPipeline {
         checkCancellation();observer.complete("Java 구문·API 분석", "파싱 " + sourceResult.parsed + " / 실패 " + sourceResult.failed);
         observer.start("Swagger 명세 대조");
         specs.compareSources(sourceResult,structure);
+        for(SemanticEntry api:sourceResult.rows)if(api.apiBoundary!=null){
+            api.apiBoundary=api.apiBoundary.compareSpecification(api.specSecurity);
+            if(api.apiBoundary.specComparison!=io.javaapplicationanalyzer.model.SpecSecurity.Comparison.ABSENT)
+                api.add("ACCESS_DETAIL","소스·로컬 명세 인증 조건 / "+api.apiBoundary.specComparison);
+            if(api.apiBoundary.manualCall&&api.syntheticRequest!=null){
+                api.syntheticRequest=api.syntheticRequest.manual();
+                api.add("CALL_READY",api.apiBoundary.permission.equals("접근 차단")?"소스 접근 차단 조건 확인":"인증·권한의 적용 조건을 테스트 환경에서 확인");
+            }
+        }
         checkCancellation();observer.complete("Swagger 명세 대조", "진단 " + sourceResult.diagnostics.size());
         observer.start("SQL·DDL 분석");
         if(!settings.profile.isEmpty())sourceResult.diagnostics.add(new Diagnostic("PROFILE_UNRESOLVED","",Confidence.UNSUPPORTED,"프로필 이름만 확인; 대상 런타임 설정 합성 미지원","실제 활성 설정을 별도 검토하세요."));

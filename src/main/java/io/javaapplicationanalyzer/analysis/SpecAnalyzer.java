@@ -3,6 +3,7 @@ package io.javaapplicationanalyzer.analysis;
 
 import io.javaapplicationanalyzer.config.*;
 import io.javaapplicationanalyzer.model.*;
+import io.javaapplicationanalyzer.request.RequestPayload;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
@@ -49,8 +50,71 @@ public final class SpecAnalyzer {
         SchemaBudget budget=new SchemaBudget();
         final String method,path,file;
         String name="",purpose="",category="";
+        final List<String> categories=new ArrayList<>();
+
+        void publishCategories(SemanticEntry row){
+            for(int i=0;i<categories.size();i++){
+                String safe=row.credentials.description(categories.get(i));
+                if(safe.isEmpty())continue;
+                String detail="업무 분류 / "+file+" / "+method+" "+path+" / tags["+i+"] / "+safe
+                        +(i==0?" / 명세 선택":" / 후보");
+                row.add("ENTRY_SOURCE",detail);
+                if(!safe.equals(row.get("CATEGORY")))row.add("SPEC_DIFF",detail);
+            }
+        }
         SpecSecurity security;
         final Map<String,InputContract> inputs=new LinkedHashMap<>();
+        final Map<String,Set<String>> requiredKeys=new LinkedHashMap<>();
+        final Map<String,Set<String>> evaluatedKeys=new LinkedHashMap<>();
+        final Map<String,Set<String>> closedKeys=new LinkedHashMap<>();
+        final Set<String> requestMedia=new LinkedHashSet<>();
+        boolean bodyRequired;
+
+        /** required는 속성 정의 유무와 관계없이 해당 객체에 적용한다. */
+        void objectKeys(String path,Map<String,Object> schema){
+            if(schema.containsKey("properties")){
+                Set<String> evaluated=evaluatedKeys.computeIfAbsent(path,k->new LinkedHashSet<>());
+                for(String name:map(schema.get("properties")).keySet())if(identifier(name))evaluated.add(name);
+            }
+            if(!schema.containsKey("required"))return;
+            Object raw=schema.get("required");
+            if(!(raw instanceof List)||list(raw).size()>4096){
+                note("요청 객체 필수 키 형식 또는 상한 미확인",true,RequestGap.CONSTRAINT);
+                return;
+            }
+            Set<String> keys=requiredKeys.computeIfAbsent(path,k->new LinkedHashSet<>());
+            for(Object key:list(raw)){
+                String name=str(key);
+                if(!identifier(name))note("요청 객체 필수 키 미해결",true,RequestGap.CONSTRAINT);
+                else if(!Boolean.TRUE.equals(map(map(schema.get("properties")).get(name)).get("readOnly")))keys.add(name);
+            }
+        }
+
+        /** 각 분기의 금지 조건은 교집합 밖에서도 보존한다. */
+        void restrictKeys(String path,Set<String> keys){
+            Set<String> previous=closedKeys.putIfAbsent(path,new LinkedHashSet<>(keys));
+            if(previous!=null)previous.retainAll(keys);
+        }
+
+        /** 최종 합성값의 각 객체와 배열 항목을 검사한다. 비어 있는 배열에 항목 존재를 요구하지 않는다. */
+        boolean acceptsBody(String path,Object value,int depth,int[] remaining){
+            if(depth>16||--remaining[0]<0)return false;
+            InputContract contract=inputs.get("body/"+(path.isEmpty()?"$":path));
+            if(contract!=null&&(!contract.constraints.complete||!SpecConstraints.accepts(contract.constraints.shape,value)))return false;
+            Set<String> keys=requiredKeys.get(path);
+            if(keys!=null&&(!(value instanceof Map)||!map(value).keySet().containsAll(keys)))return false;
+            Set<String> allowed=closedKeys.get(path);
+            if(allowed!=null&&(!(value instanceof Map)||!allowed.containsAll(map(value).keySet())))return false;
+            if(value instanceof Map){
+                for(Map.Entry<String,Object> child:map(value).entrySet()){
+                    String nested=path.isEmpty()?child.getKey():path+"."+child.getKey();
+                    if(!acceptsBody(nested,child.getValue(),depth+1,remaining))return false;
+                }
+            }else if(value instanceof List){
+                for(Object item:list(value))if(!acceptsBody(path+"[]",item,depth+1,remaining))return false;
+            }
+            return true;
+        }
         final RequestCredentials credentials=new RequestCredentials(credentialValues);
         final List<Field> fields=new ArrayList<>();
         final Set<String> status=new TreeSet<>(),notes=new LinkedHashSet<>();
@@ -145,6 +209,27 @@ public final class SpecAnalyzer {
         List<Operation> candidates=specs.getOrDefault(scopedKey(module,scope,method,path),Collections.emptyList());
         return candidates.isEmpty()||conflictingInputs(candidates)?Collections.emptyMap():candidates.get(0).inputs;
     }
+    /** 게시 형식에 관계없이 실제 전송할 매체와 본문으로 요청 적격성을 결정한다. */
+    boolean acceptsPayload(SemanticEntry row,Object body,RequestPayload payload){
+        String key=scopedKey(row.sourceModule,row.sourceScope,row.get("METHOD"),row.get("PATH"));
+        String media=payload!=null?payload.mediaType:body!=null?RequestPayload.JSON:"";
+        boolean valid=true;
+        for(Operation op:specs.getOrDefault(key,Collections.emptyList())){
+            String reason=null;
+            if(media.isEmpty()&&op.bodyRequired)reason="필수 명세 본문 누락";
+            else if(!media.isEmpty()&&!op.requestMedia.isEmpty()&&!op.requestMedia.contains(media))
+                reason="요청 Content-Type과 명세 매체 불일치";
+            else if(body!=null&&!op.acceptsBody("",body,0,new int[]{16384}))
+                reason="최종 합성 본문의 필수 키 또는 명세 제약 미충족";
+            if(reason!=null){
+                row.add("CALL_READY",reason+" / 실행 요청 미생성 / "+op.file);
+                row.add("SPEC_DIFF",reason+" / "+op.file);
+                valid=false;
+            }
+        }
+        return valid;
+    }
+
     boolean conflictingInputs(String module,SourceFile.Scope scope,String method,String path){
         return conflictingInputs(specs.getOrDefault(scopedKey(module,scope,method,path),Collections.emptyList()));
     }
@@ -173,14 +258,19 @@ public final class SpecAnalyzer {
     }
     private void input(Map<String,Object> root,Operation op,String location,String name,Map<String,Object> schema,boolean required){
         boolean protectedInput=op.credentials.protects(location,name);
-        if(protectedInput)op.credentials.remember(schema.get("default"));
+        if(protectedInput){
+            op.credentials.remember(schema.get("default"));
+            op.credentials.remember(schema.get("const"));
+        }
         if(!protectedInput&&Collections.disjoint(schema.keySet(),Arrays.asList(
                 "type","properties","minimum","exclusiveMinimum","maximum","exclusiveMaximum","minLength","maxLength","minItems","maxItems","items",
-                "pattern","enum","format","default","uniqueItems","multipleOf","oneOf","anyOf","not","additionalProperties","minProperties","maxProperties",
+                "pattern","enum","const","allOf","propertyNames","unevaluatedProperties","unevaluatedItems",
+                "minContains","maxContains","contentSchema","$dynamicRef","$recursiveRef","format","default","uniqueItems","multipleOf","oneOf","anyOf","not","additionalProperties","minProperties","maxProperties",
                 "contains","prefixItems","dependentRequired","dependentSchemas","if","then","else","patternProperties")))return;
         boolean modern=str(root.get("openapi")).startsWith("3.1.");
         SpecConstraints constraints=SpecConstraints.read(schema,protectedInput,modern,raw->resolve(root,raw,op,new HashSet<>(),true),0);
-        if(!constraints.complete&&!protectedInput)op.requestGaps.add(constraints.impossible?RequestGap.CONFLICT:RequestGap.CONSTRAINT);
+        if(!constraints.complete&&!protectedInput)op.note("요청 제약의 지원 범위 또는 교집합 미확정 / "+location+"."+name,
+                true,constraints.impossible?RequestGap.CONFLICT:RequestGap.CONSTRAINT);
         op.inputs.put(location+"/"+(location.equals("header")?name.toLowerCase(Locale.ROOT):name),new InputContract(constraints,op.file,required));
     }
     void compareSources(SemanticResult result,ProjectStructure structure){
@@ -225,7 +315,7 @@ public final class SpecAnalyzer {
             }
             if(!row.items("SPEC_DIFF").isEmpty())row.add("CALL_READY","소스·명세 차이 확인 후 테스트");
         }
-        for(Map.Entry<String,List<Operation>> e:specs.entrySet())if(!found.contains(e.getKey()))for(Operation op:e.getValue()){SemanticEntry row=new SemanticEntry(StableId.of("SPEC",op.file,op.method,op.path),"SPEC_ONLY","API 상세");row.sourceModule=structure.modulePath(op.file);row.sourceScope=allowed.get(op.file).scope;row.credentials=op.credentials;row.specDeclarations.add(op.fact());row.put("MODULE",structure.module(op.file));row.put("METHOD",op.method);row.put("PATH",op.path);row.put("NAME_KO",op.credentials.description(op.name));row.put("PURPOSE",op.credentials.description(op.purpose));row.put("CATEGORY",op.credentials.description(op.category));linkSecurity(row,op);row.evidence(op.file,op.file);row.put("ENTRY_SOURCE","로컬 명세 선언 / "+op.file);row.confidence(Confidence.PARTIAL, "명세 전용, 구현 미확인");row.put("SPEC_DIFF","동일 Method·경로의 소스 선언 미발견; 실제 구현 미확인");row.put("CALL_READY","명세 전용 — 실행 요청 미생성");row.put("MANUAL_YN","Y");for(String dir:Arrays.asList("REQ","RES"))for(String c:Arrays.asList("PI","CREDIT","SENSITIVE","UNIQUE","AUTH"))row.put(dir+"_"+c,"U");for(Field raw:op.fields){Field f=raw.protect(row.credentials);row.add(f.direction.equals("RES")?"RESPONSE":f.location.equals("body")?"REQ_BODY":"REQ_PARAMS","명세 전용 / "+f.text());classify(row,f,f.type,op);}for(String status:op.status)row.add("STATUS_ERRORS","명세 응답 "+status);for(String n:op.notes)row.add("DIAGNOSTICS",n);result.rows.add(row);}
+        for(Map.Entry<String,List<Operation>> e:specs.entrySet())if(!found.contains(e.getKey()))for(Operation op:e.getValue()){SemanticEntry row=new SemanticEntry(StableId.of("SPEC",op.file,op.method,op.path),"SPEC_ONLY","API 상세");row.sourceModule=structure.modulePath(op.file);row.sourceScope=allowed.get(op.file).scope;row.credentials=op.credentials;row.specDeclarations.add(op.fact());row.put("MODULE",structure.module(op.file));row.put("METHOD",op.method);row.put("PATH",op.path);row.put("NAME_KO",op.credentials.description(op.name));row.put("PURPOSE",op.credentials.description(op.purpose));row.put("CATEGORY",op.credentials.description(op.category));linkSecurity(row,op);row.evidence(op.file,op.file);row.put("ENTRY_SOURCE","로컬 명세 선언 / "+op.file);row.confidence(Confidence.PARTIAL, "명세 전용, 구현 미확인");row.put("SPEC_DIFF","동일 Method·경로의 소스 선언 미발견; 실제 구현 미확인");op.publishCategories(row);row.put("CALL_READY","명세 전용 — 실행 요청 미생성");row.put("MANUAL_YN","Y");for(String dir:Arrays.asList("REQ","RES"))for(String c:Arrays.asList("PI","CREDIT","SENSITIVE","UNIQUE","AUTH"))row.put(dir+"_"+c,"U");for(Field raw:op.fields){Field f=raw.protect(row.credentials);row.add(f.direction.equals("RES")?"RESPONSE":f.location.equals("body")?"REQ_BODY":"REQ_PARAMS","명세 전용 / "+f.text());classify(row,f,f.type,op);}for(String status:op.status)row.add("STATUS_ERRORS","명세 응답 "+status);for(String n:op.notes)row.add("DIAGNOSTICS",n);result.rows.add(row);}
         for(SemanticEntry row:result.rows)row.protectCredentialMetadata();
     }
     private static String scopedKey(String module,SourceFile.Scope scope,String method,String path){return StableId.of("SPEC_SCOPE",module,scope.name(),method,path);}
@@ -256,17 +346,34 @@ public final class SpecAnalyzer {
                         &&identifier(str(definition.get("name")))){
                     candidate.put("in",str(definition.get("in")));
                     candidate.put("name",str(definition.get("name")));
-                }else {resolved=false;continue;}
-                if(!list(requirement.getValue()).isEmpty()){resolved=false;continue;}
+                }else if(type.equals("oauth2")){
+                    Map<String,Object> flows=map(definition.get("flows"));
+                    Set<String> offered=new TreeSet<>();
+                    Set<String> profiles=new TreeSet<>();
+                    for(String flow:Arrays.asList("implicit","password","clientCredentials","authorizationCode"))if(flows.containsKey(flow)){
+                        profiles.add(flow);
+                        for(String scope:map(map(flows.get(flow)).get("scopes")).keySet())if(scopeIdentifier(scope))offered.add(scope);
+                    }
+                    if(profiles.isEmpty()){resolved=false;continue;}
+                    candidate.put("x-jaa-authorization-flows",new ArrayList<>(profiles));
+                    candidate.put("x-jaa-offered-scopes",new ArrayList<>(offered));
+                    if(!offered.containsAll(list(requirement.getValue()))){resolved=false;continue;}
+                }else if(!type.equals("openIdConnect")){resolved=false;continue;}
+                List<String> scopes=new ArrayList<>();
+                if(list(requirement.getValue()).size()>64){resolved=false;continue;}
+                for(Object scope:list(requirement.getValue()))if((type.equals("oauth2")||type.equals("openIdConnect"))
+                        &&scope instanceof String&&scopeIdentifier((String)scope))scopes.add((String)scope);
+                if(scopes.size()!=list(requirement.getValue()).size()){resolved=false;continue;}
                 String id=StableId.of("AUTH",context.file,name,type,scheme,str(definition.get("in")),str(definition.get("name")));
                 schemes.put(id,candidate);
-                selected.put(id,Collections.emptyList());
+                selected.put(id,scopes);
             }
             if(selected.size()==map(alternative).size())alternatives.add(selected);
         }
         if(!resolved)context.notes.add("로컬 명세 인증 방식·참조 또는 제약 미해결");
         return new SpecSecurity(context.file,local?"OPERATION":"GLOBAL",resolved,schemes,alternatives);
     }
+    private static boolean scopeIdentifier(String text){return text.matches("[A-Za-z0-9][A-Za-z0-9_.:-]{0,79}")&&WireNamePolicy.safe(text);}
 
     private void linkSecurity(SemanticEntry row,Operation operation){linkSecurity(row,operation.security,operation.file);}
     private void linkSecurity(SemanticEntry row,SpecSecurity security,String file){
@@ -323,12 +430,18 @@ public final class SpecAnalyzer {
             row.syntheticRequest=row.syntheticRequest.manual();
             return;
         }
+        if(row.routeConditions.stream().anyMatch(condition->condition.kind.equals("headers")
+                &&condition.input.equalsIgnoreCase(header)&&condition.match==RouteCondition.Match.ABSENT)){
+            row.add("CALL_READY","명세 인증 헤더가 소스의 금지 조건과 충돌하여 실행 요청 보류");
+            row.syntheticRequest=row.syntheticRequest.manual();
+            return;
+        }
         row.syntheticRequest=row.syntheticRequest.credentialHeader(header);
         row.add("CALL_HEADERS",header+" / 명세 인증용 변수 / 테스트 환경에서 직접 입력");
     }
     /** UTF-8 파일의 실제 읽기량을 제한하며 허용 목록 밖의 접근을 금지한다. */
     private Object read(SourceFile f)throws IOException{ByteArrayOutputStream b=new ByteArrayOutputStream();try(InputStream in=f.open()){byte[] a=new byte[8192];int n;while((n=in.read(a))!=-1){if(b.size()+n>settings.maxFileBytes||loadedBytes+n>32L*1024*1024)throw new IOException("size");loadedBytes+=n;b.write(a,0,n);}}byte[] raw=b.toByteArray();String text=StandardCharsets.UTF_8.newDecoder().decode(java.nio.ByteBuffer.wrap(raw)).toString();if(text.startsWith("\uFEFF"))text=text.substring(1);
-        try {return text.trim().startsWith("{")?JsonReader.parse(text):Yaml.parse(raw).root();}
+        try {return text.trim().startsWith("{")?JsonReader.parseSpecification(text):Yaml.parseSpecification(raw).root();}
         catch(IllegalArgumentException | Yaml.YamlError invalid){throw new IOException("spec syntax",invalid);}
     }
     private List<Operation> operations(Map<String,Object> root,String file)throws IOException {
@@ -373,7 +486,8 @@ public final class SpecAnalyzer {
                 for(Object tag:tags)op.credentials.observeMetadata(str(tag));
                 op.name=op.credentials.description(str(declaration.get("summary")));
                 op.purpose=op.credentials.description(str(declaration.get("description")));
-                if(!tags.isEmpty())op.category=op.credentials.description(str(tags.get(0)));
+                for(Object tag:tags)op.categories.add(op.credentials.description(str(tag)));
+                if(!op.categories.isEmpty())op.category=op.categories.get(0);
                 result.add(op);
             }
             if(pathItem.isEmpty()&&!pathContext.notes.isEmpty()){
@@ -403,7 +517,13 @@ public final class SpecAnalyzer {
             }
             String name=str(param.get("name")),where=str(param.get("in"));
             boolean required=where.equals("path")||Boolean.TRUE.equals(param.get("required"));
+            if(param.containsKey("content")){
+                // content는 단순 schema 파라미터와 직렬화 규약이 다르다.
+                op.note("파라미터 content의 매체별 직렬화 미지원",true,RequestGap.CONSTRAINT);
+                continue;
+            }
             if(where.equals("body")){
+                op.bodyRequired|=required;
                 schema(root,param.get("schema"),op,"REQ","",new HashSet<>(),0,required);
                 continue;
             }
@@ -487,6 +607,10 @@ public final class SpecAnalyzer {
     /** 요청의 JSON/Form/Multipart 위치를 분리하여 명세 비교에 전달한다. */
     private void content(Map<String,Object> root,Map<String,Object> item,Operation op,String dir,boolean required){
         Map<String,Object> media=map(item.get("content"));if(media.size()>1)op.notes.add("복수 Content-Type 선언 — 매체별 실제 변환 미확인");
+        if(dir.equals("REQ")){
+            op.bodyRequired|=required;
+            op.requestMedia.addAll(media.keySet());
+        }
         for(Map.Entry<String,Object> e:media.entrySet()){
             if(!e.getKey().matches("application/(json|[^/]+\\+json|x-www-form-urlencoded)|multipart/form-data")){op.note("미지원 Content-Type 선언",dir.equals("REQ"),RequestGap.CONSTRAINT);continue;}
             String location=dir.equals("REQ")&&e.getKey().equals("application/x-www-form-urlencoded")?"form":dir.equals("REQ")&&e.getKey().equals("multipart/form-data")?"multipart":"body";
@@ -507,7 +631,27 @@ public final class SpecAnalyzer {
         if(dir.equals("REQ")&&Boolean.TRUE.equals(m.get("readOnly"))||dir.equals("RES")&&Boolean.TRUE.equals(m.get("writeOnly")))return;
         String field=path.isEmpty()?"$":path;
         if(request&&"password".equals(m.get("format")))op.credentials.add(location,field);
-        if(request&&!m.containsKey("allOf"))input(root,op,location,field,m,required);
+        boolean scalarIntersection=m.containsKey("allOf")&&!m.containsKey("properties")&&!"object".equals(m.get("type"))
+                &&(Arrays.asList("integer","number","boolean","string").contains(m.get("type"))
+                ||list(m.get("allOf")).stream().anyMatch(branch->Arrays.asList("integer","number","boolean","string").contains(map(branch).get("type"))));
+        if(request){
+            if(location.equals("body"))op.objectKeys(path,m);
+            if(!m.containsKey("allOf")||scalarIntersection)input(root,op,location,field,m,required);
+            else{
+                // 객체 교집합의 바깥 검증 키워드도 단독 스키마와 동일한 지원 범위를 적용한다.
+                Map<String,Object> outer=new LinkedHashMap<>(m);
+                outer.remove("allOf");
+                // unevaluatedProperties는 같은 교집합의 모든 분기에서 평가한 키를 사용한다.
+                if(location.equals("body")&&outer.get("unevaluatedProperties") instanceof Boolean)
+                    outer.remove("unevaluatedProperties");
+                outer.putIfAbsent("type","object");
+                if(!"object".equals(outer.get("type")))
+                    op.note("allOf 객체와 외부 타입 충돌",true,RequestGap.CONFLICT);
+                else if(!SpecConstraints.read(outer,false,str(root.get("openapi")).startsWith("3.1."),
+                        rawSchema->resolve(root,rawSchema,op,new HashSet<>(),true),0).complete)
+                    op.note("allOf 외부 객체 제약 미지원",true,RequestGap.CONSTRAINT);
+            }
+        }
         if(m.containsKey("oneOf")||m.containsKey("anyOf")){
             // 대안 스키마의 합집합은 필드 존재 후보이다. 모든 분기에 존재해야 필수로 표시한다.
             String keyword=m.containsKey("oneOf")?"oneOf":"anyOf";List<?> branches=list(m.get(keyword));
@@ -519,7 +663,7 @@ public final class SpecAnalyzer {
             for(Field f:union.values())if(!conflict.contains(f.key()))op.fields.add(new Field(f.direction,f.location,f.name,f.type,f.description,mandatory.getOrDefault(f.key(),0)==branches.size()));else op.notes.add("복합 스키마 필드 타입 충돌 / "+f.name);
             op.notes.add(keyword+" 대안별 필드 존재 후보 — 실제 선택 조건 및 추가 제약 미확인");return;
         }
-        if(m.containsKey("allOf")){
+        if(m.containsKey("allOf")&&!scalarIntersection){
             // 교집합 객체의 필드만 합친다. 다른 구조/상충 타입은 임의의 단일 스키마로 확정하지 않는다.
             List<?> branches=list(m.get("allOf"));if(branches.isEmpty()||branches.size()>32){op.note("allOf 분기 제한 또는 미해결",request,RequestGap.CONSTRAINT);return;}
             Operation combined=new Operation(op.method,op.path,op.file);combined.budget=op.budget;combined.credentials.add(op.credentials);
@@ -530,35 +674,73 @@ public final class SpecAnalyzer {
             op.notes.addAll(combined.notes);
             op.requestGaps.addAll(combined.requestGaps);
             op.credentials.add(combined.credentials);
+            if(request&&location.equals("body")){
+                if(Boolean.FALSE.equals(m.get("unevaluatedProperties")))
+                    op.restrictKeys(path,combined.evaluatedKeys.getOrDefault(path,Collections.emptySet()));
+                combined.closedKeys.forEach(op::restrictKeys);
+                combined.evaluatedKeys.forEach((key,keys)->op.evaluatedKeys.computeIfAbsent(key,k->new LinkedHashSet<>()).addAll(keys));
+            }
+            combined.requiredKeys.forEach((key,keys)->op.requiredKeys.computeIfAbsent(key,k->new LinkedHashSet<>()).addAll(keys));
             for(Map.Entry<String,InputContract> contract:combined.inputs.entrySet())
                 if(op.inputs.putIfAbsent(contract.getKey(),contract.getValue())!=null)op.note("allOf 입력 제약 중복 / "+contract.getKey(),request,RequestGap.CONSTRAINT);
             // 바깥 스키마에 별도 제약이 있으면 그 교집합은 아직 미해결이다.
-            if(m.containsKey("properties")||m.containsKey("required")||m.containsKey("items"))op.note("allOf 외부 추가 제약 미해결",request,RequestGap.CONSTRAINT);return;
+            if(m.containsKey("properties")||!location.equals("body")&&m.containsKey("required")||m.containsKey("items"))op.note("allOf 외부 추가 제약 미해결",request,RequestGap.CONSTRAINT);return;
         }
         Map<String,Object> props=map(m.get("properties"));if(!props.isEmpty()){
             List<?> req=list(m.get("required"));for(Map.Entry<String,Object> p:props.entrySet())if(identifier(p.getKey()))schema(root,p.getValue(),op,dir,location,path.isEmpty()?p.getKey():path+"."+p.getKey(),stack,depth+1,req.contains(p.getKey()));else op.note("스키마 필드 이름 보호 처리 또는 미지원",request,RequestGap.CONSTRAINT);return;
         }
         if(m.containsKey("items")&&location.equals("body")){schema(root,m.get("items"),op,dir,location,path+"[]",stack,depth+1,required);return;}
-        String kind=type(m);if(kind.equals("미확인"))op.note("스키마 타입 미해결",request,RequestGap.CONSTRAINT);
+        String kind=type(m);
+        InputContract contract=op.inputs.get(location+"/"+field);
+        if(request&&kind.equals("미확인")&&contract!=null&&contract.constraints.complete)kind=contract.constraints.shape.kind;
+        if(kind.equals("미확인"))op.note("스키마 타입 미해결",request,RequestGap.CONSTRAINT);
         op.fields.add(new Field(dir,location,field,kind,op.credentials.protects(location,field)?"":op.credentials.description(str(m.get("description"))),required));
     }
     /** 구조가 알려진 소스 필드와만 분류를 교차 확인하고 명세 전용 필드는 차이로 보존한다. */
     private void compare(SemanticEntry row,Operation op){
         String name=row.credentials.description(op.name),purpose=row.credentials.description(op.purpose),category=row.credentials.description(op.category);
-        row.evidenceFiles.add(op.file);row.add("ENTRY_SOURCE","명세 / "+op.file);if(!name.isEmpty()){if(!row.get("NAME_KO").equals(name)&&!row.get("NAME_KO").isEmpty())row.add("SPEC_DIFF","한글명/설명: 소스 "+row.get("NAME_KO")+" / 명세 "+name);row.put("NAME_KO",name);}if(!purpose.isEmpty()){if(!row.get("PURPOSE").equals(purpose)&&!row.get("PURPOSE").isEmpty())row.add("SPEC_DIFF","용도: 소스 "+row.get("PURPOSE")+" / 명세 "+purpose);row.put("PURPOSE",purpose);}if(!category.isEmpty()){String sourceCategory=row.get("CATEGORY");if(!sourceCategory.isEmpty()&&!sourceCategory.equals(category))row.add("SPEC_DIFF","업무 분류: 소스 "+sourceCategory+" / 명세 "+category+" / "+op.file);row.put("CATEGORY",category);}for(String status:op.status)row.add("STATUS_ERRORS","명세 응답 "+status+" / 소스 실제 응답 미확인");for(Integer code:row.sourceStatuses)if(!op.status.contains(code.toString())&&!op.status.contains((code/100)+"XX")&&!op.status.contains("default"))row.add("SPEC_DIFF","소스 상태 후보 "+code+"가 명세에 없음 / 실제 응답 미확인");Map<String,String> source=new LinkedHashMap<>();Map<String,Boolean> required=new HashMap<>();for(Map<String,Object> p:row.specParameters){String key="REQ/"+str(p.get("in"))+"/"+(str(p.get("in")).equals("header")?str(p.get("name")).toLowerCase(Locale.ROOT):str(p.get("name")));source.put(key,type(map(p.get("schema"))));required.put(key,Boolean.TRUE.equals(p.get("required")));}// 실제 선언을 비교한다. 제약 때문에 샘플을 생성하지 못해도 필드는 사라지지 않는다.
+        row.evidenceFiles.add(op.file);row.add("ENTRY_SOURCE","명세 / "+op.file);if(!name.isEmpty()){if(!row.get("NAME_KO").equals(name)&&!row.get("NAME_KO").isEmpty())row.add("SPEC_DIFF","한글명/설명: 소스 "+row.get("NAME_KO")+" / 명세 "+name);row.put("NAME_KO",name);}if(!purpose.isEmpty()){if(!row.get("PURPOSE").equals(purpose)&&!row.get("PURPOSE").isEmpty())row.add("SPEC_DIFF","용도: 소스 "+row.get("PURPOSE")+" / 명세 "+purpose);row.put("PURPOSE",purpose);}if(!category.isEmpty()){String sourceCategory=row.get("CATEGORY");if(!sourceCategory.isEmpty()&&!sourceCategory.equals(category))row.add("SPEC_DIFF","업무 분류: 소스 "+sourceCategory+" / 명세 "+category+" / "+op.file);row.put("CATEGORY",category);}op.publishCategories(row);for(String status:op.status)row.add("STATUS_ERRORS","명세 응답 "+status+" / 소스 실제 응답 미확인");for(Integer code:row.sourceStatuses)if(!op.status.contains(code.toString())&&!op.status.contains((code/100)+"XX")&&!op.status.contains("default"))row.add("SPEC_DIFF","소스 상태 후보 "+code+"가 명세에 없음 / 실제 응답 미확인");Map<String,String> source=new LinkedHashMap<>();Map<String,Boolean> required=new HashMap<>();for(Map<String,Object> p:row.specParameters){String key="REQ/"+str(p.get("in"))+"/"+(str(p.get("in")).equals("header")?str(p.get("name")).toLowerCase(Locale.ROOT):str(p.get("name")));source.put(key,type(map(p.get("schema"))));required.put(key,Boolean.TRUE.equals(p.get("required")));}// 실제 선언을 비교한다. 제약 때문에 샘플을 생성하지 못해도 필드는 사라지지 않는다.
         for(JavaSourceAnalyzer.FieldFact fact:row.fieldFacts){if(fact.path.isEmpty()&&!fact.location.equals("body")||fact.wireType.equals("미확인")||!Arrays.asList("body","query","path","header","cookie").contains(fact.location))continue;String key=fact.location.equals("header")?fact.specKey().toLowerCase(Locale.ROOT).replaceFirst("^req/","REQ/").replaceFirst("^res/","RES/"):fact.path.isEmpty()?fact.direction+"/"+fact.location+"/$":fact.specKey();source.put(key,fact.wireType);if(!fact.required.equals("U"))required.put(key,fact.required.equals("Y"));}
         // 배열 원소 등 구조화된 필드가 아직 없는 선언은 합성 구조를 후보로 보완한다.
-        Map<String,String> sampleShape=new LinkedHashMap<>();flatten(sampleShape,"REQ/body/","",row.requestStructure);flatten(sampleShape,"RES/body/","",row.responseStructure);for(Map.Entry<String,String> e:sampleShape.entrySet())source.putIfAbsent(e.getKey(),e.getValue());Set<String> seen=new HashSet<>();for(Field raw:op.fields){Field f=raw.protect(row.credentials);String key=f.key();seen.add(key);String actual=source.get(key);if(actual==null){row.add("SPEC_DIFF","명세 필드: "+f.direction+" / "+f.text()+" / 소스 대응 미확인");invalidateNegative(row,f.direction);continue;}if(!actual.equals(f.type)){row.add("SPEC_DIFF","타입 차이: "+key+" / 소스 "+actual+" / 명세 "+f.type);invalidateNegative(row,f.direction);continue;}if(required.containsKey(key)&&required.get(key)!=f.required)row.add("SPEC_DIFF","필수 여부 차이: "+key+" / 소스 "+required.get(key)+" / 명세 "+f.required);if(!f.description.isEmpty()){compareDescription(row,f,op);row.add(f.direction.equals("RES")?"RESPONSE":f.location.equals("body")?"REQ_BODY":"REQ_PARAMS","명세 대응 설명 / "+f.text()+" / "+op.file);classify(row,f,actual,op);}}for(String key:source.keySet())if(!seen.contains(key))row.add("SPEC_DIFF","소스 선언 필드 명세 대응 미확인: "+key);for(String n:op.notes)row.add("DIAGNOSTICS",n);if(!op.notes.isEmpty()){invalidateNegative(row,"REQ");invalidateNegative(row,"RES");}}
+        Map<String,String> sampleShape=new LinkedHashMap<>();flatten(sampleShape,"REQ/body/","",row.requestStructure);// 명세 비교는 선언 구조를 유지하되 본문이 없는 응답을 실제 전송으로 분류하지 않는다.
+        flatten(sampleShape,"RES/body/","",row.responseStructure);
+        boolean responseCandidate=row.apiBoundary!=null&&(row.apiBoundary.responseBody==ApiBoundary.Body.NONE
+                ||row.apiBoundary.responseBody==ApiBoundary.Body.UNKNOWN);
+        for(Map.Entry<String,String> e:sampleShape.entrySet())source.putIfAbsent(e.getKey(),e.getValue());Set<String> seen=new HashSet<>();for(Field raw:op.fields){Field f=raw.protect(row.credentials);String key=f.key();seen.add(key);String actual=source.get(key);if(actual==null){row.add("SPEC_DIFF","명세 필드: "+f.direction+" / "+f.text()+" / 소스 대응 미확인");invalidateNegative(row,f.direction);continue;}if(!actual.equals(f.type)){row.add("SPEC_DIFF","타입 차이: "+key+" / 소스 "+actual+" / 명세 "+f.type);invalidateNegative(row,f.direction);continue;}if(required.containsKey(key)&&required.get(key)!=f.required)row.add("SPEC_DIFF","필수 여부 차이: "+key+" / 소스 "+required.get(key)+" / 명세 "+f.required);if(!f.description.isEmpty()){compareDescription(row,f,op);row.add(f.direction.equals("RES")?"RESPONSE":f.location.equals("body")?"REQ_BODY":"REQ_PARAMS","명세 대응 설명 / "+f.text()+" / "+op.file);if(!responseCandidate||!f.direction.equals("RES"))classify(row,f,actual,op);}}for(String key:source.keySet())if(!seen.contains(key))row.add("SPEC_DIFF","소스 선언 필드 명세 대응 미확인: "+key);for(String n:op.notes)row.add("DIAGNOSTICS",n);if(!op.notes.isEmpty()){invalidateNegative(row,"REQ");invalidateNegative(row,"RES");}}
     /** 명세 불일치 또는 미해결이 있으면 충분히 분석되었다는 음성 판정을 유지하지 않는다. */
-    private static void invalidateNegative(SemanticEntry row,String direction){for(String kind:Arrays.asList("PI","CREDIT","SENSITIVE","UNIQUE","AUTH"))if(row.get(direction+"_"+kind).equals("N"))row.put(direction+"_"+kind,"U");}
+    private static void invalidateNegative(SemanticEntry row,String direction){
+        // 명세의 차이는 실제 전송 본문이 없다고 확인한 경로를 변경하지 않는다.
+        if(direction.equals("RES")&&row.apiBoundary!=null&&row.apiBoundary.responseBody==ApiBoundary.Body.NONE)return;
+        for(String kind:Arrays.asList("PI","CREDIT","SENSITIVE","UNIQUE","AUTH"))if(row.get(direction+"_"+kind).equals("N"))row.put(direction+"_"+kind,"U");}
     private static void compareDescription(SemanticEntry row,Field field,Operation operation){
-        for(JavaSourceAnalyzer.FieldFact source:row.fieldFacts){
-            if(!source.direction.equals(field.direction)||!source.location.equals(field.location)||source.declaredDescription.isEmpty())continue;
+        boolean excludesCredit=PrivacyClassifier.excludesCredit(field.description);
+        Set<String> changed=new HashSet<>();
+        Set<String> kinds=new HashSet<>();
+        for(int i=0;i<row.fieldFacts.size();i++){
+            JavaSourceAnalyzer.FieldFact source=row.fieldFacts.get(i);
+            if(!source.direction.equals(field.direction)||!source.location.equals(field.location))continue;
             String name=source.path.isEmpty()?"$":source.path;
             if(!(field.location.equals("header")?field.name.equalsIgnoreCase(name):field.name.equals(name)))continue;
-            if(!source.declaredDescription.equals(field.description))row.add("SPEC_DIFF","필드 설명 차이 "+field.key()
-                    +" / 소스 "+source.declaredDescription+" / "+source.evidence+" / 명세 "+field.description+" / "+operation.file);
+            if(!source.declaredDescription.isEmpty()&&!source.declaredDescription.equals(field.description))
+                row.add("SPEC_DIFF","필드 설명 차이 "+field.key()+" / 소스 "+source.declaredDescription
+                        +" / "+source.evidence+" / 명세 "+field.description+" / "+operation.file);
+            if(!excludesCredit)continue;
+            List<PrivacyClassifier.Match> resolved=PrivacyClassifier.conflictingCredit(source.privacy);
+            if(resolved==source.privacy)continue;
+            row.fieldFacts.set(i,source.withPrivacy(row,resolved));
+            changed.add("["+source.id+"] ");
+            for(PrivacyClassifier.Match match:resolved)if(match.rule.equals("CREDIT-MEANING-CONFLICT"))kinds.add(match.kind);
         }
+        if(changed.isEmpty())return;
+        List<String> reasons=new ArrayList<>(row.items("CLASS_REASON"));
+        row.remove("CLASS_REASON");
+        for(String reason:reasons)if(changed.stream().noneMatch(reason::startsWith))row.add("CLASS_REASON",reason);
+        for(String kind:kinds){
+            boolean positive=row.fieldFacts.stream().filter(source->source.direction.equals(field.direction))
+                    .flatMap(source->source.privacy.stream()).anyMatch(match->match.kind.equals(kind)&&match.status.equals("Y"));
+            if(!positive)row.put(field.direction+"_"+kind,"U");
+        }
+        row.add("CLASS_REASON",field.direction+" "+field.name+" / CREDIT-MEANING-CONFLICT / 판단 U / 명세 "+operation.file);
     }
     /** 명세 타입을 Java 분류 규칙의 스칼라 타입으로 변환한다. */
     private void classify(SemanticEntry row,Field f,String actual,Operation op){
@@ -573,6 +755,7 @@ public final class SpecAnalyzer {
             boolean conflict=unresolved.contains(match.kind);
             String status=conflict?"U":match.status;
             if(status.equals("Y"))row.put(f.direction+"_"+match.kind,"Y");
+            else if(!row.get(f.direction+"_"+match.kind).equals("Y"))row.put(f.direction+"_"+match.kind,"U");
             row.add("CLASS_REASON",f.direction+" "+f.name+" / "+match.kind+" / "+match.rule+" / 판단 "+status
                     +(conflict?" / 소스 분류 불확실성 유지":"")+" / 명세 "+op.file);
         }

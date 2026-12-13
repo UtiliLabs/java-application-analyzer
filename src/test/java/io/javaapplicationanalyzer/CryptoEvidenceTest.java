@@ -24,13 +24,20 @@ public final class CryptoEvidenceTest {
                 +"@GetMapping(\"/branch\") byte[] branch(@RequestParam String phone,@RequestParam boolean flag)throws Exception{Cipher c=Cipher.getInstance(\"AES/GCM/NoPadding\");if(flag)c.init(Cipher.ENCRYPT_MODE,key);else c.init(Cipher.DECRYPT_MODE,key);return c.doFinal(phone.getBytes());} "
                 +"@GetMapping(\"/reinit\") byte[] reinit(@RequestParam String phone)throws Exception{Cipher c=Cipher.getInstance(\"AES/GCM/NoPadding\");c.init(Cipher.ENCRYPT_MODE,key);c.init(Cipher.DECRYPT_MODE,key);return c.doFinal(phone.getBytes());} "
                 +"@GetMapping(\"/fixed\") void fixed(){new SecretKeySpec(\"SYNTHETIC_TEST_KEY_NEVER_EXPORT\".getBytes(),\"AES\");new IvParameterSpec(new byte[16]);new GCMParameterSpec(128,new byte[]{1,2,(byte)-3});} "
+                +"@GetMapping(\"/reuse\") void nonce() throws Exception {SecretKeySpec k=new SecretKeySpec(new byte[16],\"AES\"); "
+                +"GCMParameterSpec iv=new GCMParameterSpec(128,new byte[12]); Cipher c=Cipher.getInstance(\"AES/GCM/NoPadding\"); "
+                +"c.init(Cipher.ENCRYPT_MODE,k,iv); c.init(Cipher.ENCRYPT_MODE,k,iv); } "
+                +"@GetMapping(\"/cbc\") void cbc(Key k) throws Exception {IvParameterSpec iv=new IvParameterSpec(new byte[16]); "
+                +"Cipher c=Cipher.getInstance(\"AES/CBC/PKCS5Padding\"); c.init(Cipher.ENCRYPT_MODE,k,iv); } "
+                +"@GetMapping(\"/decrypt-iv\") void decryptIv(Key k) throws Exception {IvParameterSpec iv=new IvParameterSpec(new byte[16]); "
+                +"Cipher c=Cipher.getInstance(\"AES/CBC/PKCS5Padding\"); c.init(Cipher.DECRYPT_MODE,k,iv); } "
                 +"@GetMapping(\"/external\") void external(@RequestParam byte[] material){new SecretKeySpec(material,\"AES\");new IvParameterSpec(material);new GCMParameterSpec(128,material);} "
                 +"@GetMapping(\"/shadow\") void shadow(){new Other.SecretKeySpec(new byte[16],\"AES\");} } "
                 +"class Other {static class SecretKeySpec {SecretKeySpec(byte[] value,String algorithm){}}}";
             Files.write(root.resolve("Api.java"),code.getBytes(StandardCharsets.UTF_8));
             JavaSourceAnalyzer.Result result=new JavaSourceAnalyzer().analyze(new SourceScanner().scan(root),null);
             Map<String,Row> rows=new HashMap<>();for(Row row:result.rows)if(row.get("ROW_TYPE").equals("API"))rows.put(row.get("PATH"),row);
-            check(result.failed==0&&rows.size()==9,"fixture parsed");
+            check(result.failed==0&&rows.size()==12,"fixture parsed");
             check(rows.get("/encrypt").get("TRANSFORMS").contains("ENCRYPTED")&&rows.get("/encrypt").get("RES_PI").equals("Y"),"local encrypt mode and retained category");
             check(rows.get("/decrypt").get("TRANSFORMS").contains("DECRYPTED")&&rows.get("/decrypt").get("RES_PI").equals("Y"),"local decrypt mode and retained category");
             check(rows.get("/field").get("TRANSFORMS").contains("UNKNOWN")&&!rows.get("/field").get("TRANSFORMS").contains("ENCRYPTED"),"untracked field initialization remains unresolved");
@@ -41,6 +48,9 @@ public final class CryptoEvidenceTest {
             check(rows.get("/reinit").get("TRANSFORMS").contains("DECRYPTED")&&!rows.get("/reinit").get("TRANSFORMS").contains("ENCRYPTED"),"last direct init");
             check(rows.get("/fixed").items("ISSUES").stream().filter(x->x.contains("CRYPTO_FIXED_KEY")).count()==1,"fixed key candidate");
             check(rows.get("/fixed").items("ISSUES").stream().filter(x->x.contains("CRYPTO_FIXED_IV")).count()==2,"fixed IV and GCM nonce candidates");
+            check(!rows.get("/fixed").get("STANDARDS").contains("CWE-329"),"unknown encryption purpose does not imply CBC");
+            check(rows.get("/reuse").get("STANDARDS").contains("CWE-323")&&!rows.get("/reuse").get("STANDARDS").contains("CWE-329"),"same known key and nonce in GCM encryption declarations");
+            check(rows.get("/cbc").get("STANDARDS").contains("CWE-329")&&!rows.get("/decrypt-iv").get("ISSUES").contains("CRYPTO_FIXED_IV"),"CBC encryption and decryption are distinct");
             check(!rows.get("/fixed").cells.toString().contains("SYNTHETIC_TEST_KEY_NEVER_EXPORT"),"actual key not exported");
             check(!rows.get("/external").get("ISSUES").contains("CRYPTO_FIXED"),"external key not assumed fixed");
             check(!rows.get("/shadow").get("ISSUES").contains("CRYPTO_FIXED"),"user defined class not standard crypto");

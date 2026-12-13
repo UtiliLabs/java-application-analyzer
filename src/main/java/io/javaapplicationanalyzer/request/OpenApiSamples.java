@@ -135,10 +135,11 @@ public final class OpenApiSamples {
             if(r.sourceScope==SourceFile.Scope.TEST)op.put("x-jaa-source-set",r.sourceScope.name());
             if(!r.routeConditions.isEmpty())op.put("x-jaa-mapping-conditions",io.javaapplicationanalyzer.model.RouteCondition.json(r.routeConditions));
             if(r.specDeclarations.size()>1)op.put("x-jaa-local-spec-declarations",SpecOperationFact.json(r.specDeclarations));
+            if(r.apiBoundary!=null)op.put("x-jaa-api-boundary",r.apiBoundary.json());
             SpecSecurity security=r.specSecurity;
             if(security!=null){
                 op.put("x-jaa-local-spec-security",security.json());
-                if(security.resolved&&!security.status().equals("ABSENT")){
+                if(security.standardProjection()){
                     schemes.putAll(security.schemes);
                     op.put("security",security.alternatives);
                 }
@@ -165,7 +166,7 @@ public final class OpenApiSamples {
                 Map<String,Object> candidate=shape(r.responseStructure,bodyFields(r.fieldFacts,"RES"),"");
                 op.put("x-jaa-response-structure-candidate",candidate);
                 // 실제 HTTP 코드는 미확인하므로 200/201을 임의 생성하지 않는다.
-                if(r.jsonProduces)op.put("responses",object("default",object("description",lang.text("명시 JSON 반환 선언의 구조 후보; 실제 상태·직렬화 미확인"),"content",object("application/json",object("schema",candidate)),"x-jaa-confidence","PARTIAL")));
+                if(r.jsonProduces&&(r.apiBoundary==null||r.apiBoundary.responseBody!=io.javaapplicationanalyzer.model.ApiBoundary.Body.NONE&&r.apiBoundary.responseBody!=io.javaapplicationanalyzer.model.ApiBoundary.Body.UNKNOWN))op.put("responses",object("default",object("description",lang.text("명시 JSON 반환 선언의 구조 후보; 실제 상태·직렬화 미확인"),"content",object("application/json",object("schema",candidate)),"x-jaa-confidence","PARTIAL")));
             }
             // 상태 후보는 실제 응답 본문이나 상태 확정을 가정하지 않고 표준 응답 키로만 보존한다.
             @SuppressWarnings("unchecked") Map<String,Object> responses=(Map<String,Object>)op.get("responses");

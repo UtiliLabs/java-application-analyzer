@@ -28,7 +28,7 @@ public final class ExcessResponseRuleScopeTest {
             counts(root,Settings.defaults(),3,3,0,0,1);
             EngineScopeTest.write(root,"Api.java",PREFIX+"@RestController class Api {@GetMapping(\"/mixed\") String a(@RequestParam String creditScore,@RequestParam boolean flag){if(flag)return creditScore;return System.getProperty(creditScore);}} ");
             counts(root,Settings.defaults(),1,0,1,0,1);
-            EngineScopeTest.write(root,"Api.java",PREFIX+"class Dto {public String medicalHistory;public String value;} @RestController class Api {@GetMapping(\"/declared\") Dto a(){return null;} @GetMapping(\"/unknown\") String b(@RequestParam String value){return value;}} ");
+            EngineScopeTest.write(root,"Api.java",PREFIX+"class Dto {public String medicalHistory;public String value;} @RestController class Api {@GetMapping(\"/declared\") Dto a(){return new Dto();} @GetMapping(\"/unknown\") String b(@RequestParam String value){return value;}} ");
             counts(root,Settings.defaults(),2,0,2,0,1);
             EngineScopeTest.write(root,"Api.java",PREFIX+"@RestController class Api {@GetMapping(\"/finally\") String a(@RequestParam String creditScore){try{return creditScore;}finally{return \"fixed\";}}} ");
             counts(root,Settings.defaults(),1,1,0,0,0);

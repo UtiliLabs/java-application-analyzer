@@ -48,7 +48,7 @@ public final class JaaCli {
             }catch(IOException|IllegalArgumentException|SecurityException e){err.println("JAA_REPORT_VERIFY: 결과 경로 또는 manifest 형식·접근 권한을 확인하세요.");return 2;}
         }
         if(args.length==1 && args[0].equals("--version")) { out.println("JAA "+BuildInfo.version()); return 0; }
-        if(args.length==1 && args[0].equals("--list-reports")) { out.println("Excel 2종, JSON, Postman, OpenAPI, 선택 HTML: 부분 분석 출력"); return 0; }
+        if(args.length==1 && args[0].equals("--list-reports")) { out.println("Excel API 통합 분석, JSON, Postman, OpenAPI, 선택 HTML: 부분 분석 출력"); return 0; }
         if(args.length==1 && args[0].equals("--list-rules")) { for(String rule:SecurityRules.descriptions())out.println(rule); return 0; }
         if(args.length>1&&args[0].equals("--list-rules")){
             try{
@@ -60,6 +60,7 @@ public final class JaaCli {
             }catch(Settings.PolicyLockError e){err.println("JAA_POLICY_LOCK_CONFLICT");return 2;}catch(IOException|IllegalArgumentException|SecurityException e){err.println("JAA_CONFIG_INVALID");return 2;}
         }
         if(args.length==3&&args[0].equals("--init-config")&&args[1].equals("--output")){try{Settings.template(Paths.get(args[2]));out.println("JAA 설정 템플릿 생성 완료");return 0;}catch(IOException|IllegalArgumentException|SecurityException e){err.println("JAA_CONFIG_OUTPUT: 새 출력 파일 경로와 권한을 확인하세요.");return 2;}}
+        String problem="OPTION / 지원 옵션과 값, 중복 여부를 --help에서 확인하세요. Check options and values.";
         Path root,requested=null; boolean dry=false; String baseUrl=null; Settings settings; OutputPlan plan;
         try {
             // 미지원 옵션을 조용히 무시하면 사용자가 분석 범위를 오인할 수 있다.
@@ -71,17 +72,50 @@ public final class JaaCli {
                 if(i+1>=args.length||args[i+1].startsWith("-")||args[i+1].trim().isEmpty()||opts.containsKey(key)) throw new IllegalArgumentException("옵션 값 누락 또는 중복");
                 opts.put(key,args[++i]);
             }
+            problem="SOURCE_REQUIRED / --source에 분석할 디렉터리를 지정하세요. Specify a source directory.";
             if(!opts.containsKey("--source")) throw new IllegalArgumentException("--source 경로가 필요합니다.");
             // 최종 입력 루트는 실제 경로로 고정하고 출력 경로와 분리한다.
             Path source=Paths.get(opts.get("--source")).toAbsolutePath().normalize();
-            if(Files.isSymbolicLink(source)||!Files.isDirectory(source,LinkOption.NOFOLLOW_LINKS)) throw new IllegalArgumentException("입력은 실제 디렉터리여야 합니다.");
+            problem="SOURCE_PATH / 입력 경로와 상위 디렉터리를 확인하세요. Check the source path.";
+            java.nio.file.attribute.BasicFileAttributes attrs;
+            try{
+                attrs=Files.readAttributes(source,java.nio.file.attribute.BasicFileAttributes.class,LinkOption.NOFOLLOW_LINKS);
+            }catch(NoSuchFileException missing){
+                return inputError(err,"SOURCE_MISSING / 입력 경로가 없습니다. 존재하는 디렉터리를 지정하세요. Source not found.");
+            }
+            if(attrs.isSymbolicLink()||attrs.isOther())
+                return inputError(err,"SOURCE_LINK / 링크 대신 실제 디렉터리를 지정하세요. Use a directory without links.");
+            if(!attrs.isDirectory())
+                return inputError(err,"SOURCE_FILE / 일반 파일 대신 프로젝트 디렉터리를 지정하세요. Expected a directory.");
+            if(!Files.isReadable(source))throw new AccessDeniedException("source");
+            problem="SOURCE_LINK / 입력과 상위 경로의 링크 및 접근 권한을 확인하세요. Check links and permissions.";
             root=SourceFile.checkedRealPath(source);
+            problem="OUTPUT_PATH / 쓰기 가능한 새 디렉터리를 선택하세요. Use a new writable directory.";
             if(opts.containsKey("--output")) requested=Paths.get(opts.get("--output"));
             else { if(root.getParent()==null) throw new IllegalArgumentException("파일시스템 전체가 아닌 프로젝트를 지정하세요."); requested=root.getParent().resolve("jaa-report").resolve(root.getFileName()).resolve(Instant.now().toEpochMilli()+"-"+UUID.randomUUID()); }
             OutputDirectory.validate(root,requested);
+            if(opts.containsKey("--profile")&&!Settings.validProfile(opts.get("--profile")))
+                return inputError(err,"PROFILE / --profile은 영문·숫자·점·밑줄·하이픈 1~80자입니다. Use 1-80 ASCII letters, digits, dot, underscore or hyphen.");
+            if(opts.containsKey("--format")){
+                problem="FORMAT / --format 선택값을 확인하세요. Choose from "+OutputPlan.FORMATS;
+                new OutputPlan(opts.get("--format"),null);
+            }
+            if(opts.containsKey("--report")){
+                problem="REPORT / --report 선택값을 확인하세요. Choose all or "+OutputPlan.REPORTS;
+                new OutputPlan(null,opts.get("--report"));
+            }
+            problem="CONFIG / 설정 파일 경로, 인코딩, 항목과 값의 범위를 확인하세요. Check configuration and value ranges.";
             settings=Settings.load(root,opts);plan=settings.output;
+            problem="BASE_URL / 테스트 주소 형식을 확인하세요. Check the test base URL.";
             baseUrl=settings.baseUrl.isEmpty()?null:settings.baseUrl; if(baseUrl!=null)io.javaapplicationanalyzer.request.RequestSample.buildUrl(baseUrl,"/",Collections.emptyMap(),Collections.emptyMap());
-        } catch(Settings.PolicyLockError e){err.println("JAA_POLICY_LOCK_CONFLICT: 조직 잠금 규칙은 하위 설정에서 비활성화·위험도 하향·예외 처리할 수 없습니다. 전역·루트·명시 설정의 충돌을 수정하세요.");return 2;} catch(Yaml.YamlError e){err.println("JAA_CONFIG: "+e.code()+" at "+e.line()+":"+e.column());return 2;} catch(IllegalArgumentException | IOException | SecurityException e) { err.println("JAA_INPUT: "+(e instanceof IllegalArgumentException?"입력/옵션/출력 경로를 확인하세요. --help 참조.":"입력 경로 접근 실패.")); return 2; }
+        } catch(Settings.PolicyLockError e){err.println("JAA_POLICY_LOCK_CONFLICT: 조직 잠금 규칙은 하위 설정에서 비활성화·위험도 하향·예외 처리할 수 없습니다. 전역·루트·명시 설정의 충돌을 수정하세요.");return 2;} catch(Yaml.YamlError e){err.println("JAA_CONFIG: "+e.code()+" at "+e.line()+":"+e.column());return 2;}
+        catch(OutputDirectory.InvalidOutputPath e){
+            return inputError(err,e.code+" / "+e.getMessage()+" 입력 외부의 빈 디렉터리를 선택하세요. Choose an empty directory outside the source.");
+        }catch(AccessDeniedException|SecurityException denied){
+            return inputError(err,"ACCESS_DENIED / 접근 권한이 없습니다. 디렉터리와 파일 권한을 확인하세요. Check access permissions.");
+        }catch(IllegalArgumentException|IOException invalid){
+            return inputError(err,problem);
+        }
         AnalysisProgress progress = new AnalysisProgress(out, dry ? 1 : 7);
         try (AnalysisProgress active = progress) {
             RunCancellation.check();
@@ -126,4 +160,9 @@ public final class JaaCli {
     }
     /** 파일명 등의 제어 문자가 콘솔 표시를 교란하지 않도록 치환한다. */
     private static String printable(String value) { return value.replaceAll("[\\p{Cntrl}]","?"); }
+    /** 원문 경로나 예외 메시지 대신 값이 없는 분류와 복구 방법만 출력한다. */
+    private static int inputError(PrintWriter err,String detail){
+        err.println("JAA_INPUT: 입력/옵션/출력 경로 오류로 분석을 시작하지 못했습니다. "+detail);
+        return 2;
+    }
 }

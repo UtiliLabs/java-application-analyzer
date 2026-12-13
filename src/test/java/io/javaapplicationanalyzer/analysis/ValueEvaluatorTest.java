@@ -43,7 +43,7 @@ public final class ValueEvaluatorTest {
         public String assignmentType(ExpressionTree site){return charArray&&site instanceof ArrayAccessTree?"char":null;}
         public EvaluatedValue<DataOrigin> memberPacket(MemberSelectTree site,DataOrigin object){events.add("member:"+site.getIdentifier());return new EvaluatedValue<>(object,new ValueFacts(false,null,ReferenceValue.NON_NULL,null));}
         public ExpressionTree selected(ConditionalExpressionTree site){return choose?site.getTrueExpression():null;}
-        public ValueEvaluator.Protocol<DataOrigin> protocol(ExpressionTree site){if(protocol&&site instanceof MethodInvocationTree&&((MethodInvocationTree)site).getMethodSelect().toString().equals("protocol"))return new ValueEvaluator.Protocol<>(((MethodInvocationTree)site).getArguments(),args->{events.add("protocol");return args.get(0);});return null;}
+        public ValueEvaluator.Protocol<DataOrigin> protocol(ExpressionTree site){if(protocol&&site instanceof MethodInvocationTree&&((MethodInvocationTree)site).getMethodSelect().toString().equals("protocol"))return new ValueEvaluator.Protocol<>(((MethodInvocationTree)site).getArguments(),args->{events.add("protocol");return args.get(0).origin;});return null;}
         public boolean supportsBinary(BinaryTree site){return site.getKind()==Tree.Kind.PLUS;}
         public DataOrigin binary(BinaryTree site,DataOrigin left,DataOrigin right){events.add("concat");return left==null?right:left;}
         public DataOrigin assign(AssignmentTree site,DataOrigin origin){String name=((IdentifierTree)site.getVariable()).getName();events.add("assign:"+name);roots.put(name,origin);return origin;}

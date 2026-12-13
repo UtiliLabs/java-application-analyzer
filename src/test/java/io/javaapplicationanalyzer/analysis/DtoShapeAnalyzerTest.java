@@ -30,7 +30,7 @@ public final class DtoShapeAnalyzerTest {
             Files.write(root.resolve("A.java"),source.getBytes(StandardCharsets.UTF_8));
             Settings settings=Settings.defaults();Inventory inventory=new SourceScanner().scan(root,settings);ProjectStructure project=new ProjectStructure(settings);project.analyzeSemantic(inventory,new ArrayList<>());
             Set<String> known=new HashSet<>(Arrays.asList("com.fasterxml.jackson.annotation.JsonIgnore","com.fasterxml.jackson.annotation.JsonIgnoreProperties","com.fasterxml.jackson.annotation.JsonProperty","java.util.List"));
-            JavaDeclarationIndex index=new JavaDeclarationIndex(project,known);SourceFile file=inventory.files.get(0);index.add(file,JavaAstParser.parse(file,settings));index.seal();
+            JavaDeclarationIndex index=new JavaDeclarationIndex(project.visibility(),known);SourceFile file=inventory.files.get(0);index.add(file,JavaAstParser.parse(file,settings.maxFileBytes,settings::decode));index.seal();
             DeclaredTypeResolver types=new DeclaredTypeResolver(index);DtoShapeAnalyzer analyzer=new DtoShapeAnalyzer(index,types);Type scope=index.types().get(0);
             DtoUse child=use(analyzer,scope,"demo.Child");Shape request=analyzer.analyze(child,Direction.REQUEST),response=analyzer.analyze(child,Direction.RESPONSE);
             check(request.complete&&response.complete,"supported shapes");

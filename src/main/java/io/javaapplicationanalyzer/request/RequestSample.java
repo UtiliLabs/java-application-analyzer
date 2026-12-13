@@ -124,8 +124,9 @@ public final class RequestSample {
      * @return 실행하지 않은 명령 문자열
      */
     public static String curl(String method, Url url, String jsonBody) {
+        if("HEAD".equals(method)&&jsonBody!=null)throw new IllegalArgumentException("HEAD 본문 미지원");
         if (!METHODS.contains(method) || !url.unresolved.isEmpty()) throw new IllegalArgumentException("요청 준비 미완료");
-        String cmd = "curl -q --globoff --proto '=http,https' --request " + method + " --url " + quote(url.value);
+        String cmd = "curl -q --globoff --proto '=http,https' " + verb(method) + " --url " + quote(url.value);
         if (jsonBody != null) {
             if (jsonBody.length() > 65536 || jsonBody.indexOf('\0') >= 0) throw new IllegalArgumentException("본문 제한");
             cmd += " --header 'Content-Type: application/json' --data-binary " + quote(jsonBody);
@@ -138,8 +139,9 @@ public final class RequestSample {
      * 치환 전에는 실행하지 않아야 하며, 실제 인증 값은 생성하지 않는다.
      */
     public static String curlTemplate(String method, Url url, String jsonBody, Map<String,String> headers) {
+        if("HEAD".equals(method)&&jsonBody!=null)throw new IllegalArgumentException("HEAD 본문 미지원");
         validateTemplate(method, url, headers);
-        String command = "curl -q --globoff --proto '=http,https' --request " + method + " --url " + quote(url.value);
+        String command = "curl -q --globoff --proto '=http,https' " + verb(method) + " --url " + quote(url.value);
         for (Map.Entry<String,String> header : headers.entrySet()) command += " --header " + quote(header.getKey() + ": {{" + header.getValue() + "}}");
         if (jsonBody != null) {
             if (jsonBody.length() > 65536 || jsonBody.indexOf('\0') >= 0) throw new IllegalArgumentException("본문 제한");
@@ -151,9 +153,10 @@ public final class RequestSample {
 
     /** Windows PowerShell용 템플릿. JSON은 생성된 파일로 읽어 인용 차이를 줄인다. */
     public static String curlPowerShellTemplate(String method, Url url, String bodyFile, Map<String,String> headers) {
+        if("HEAD".equals(method)&&bodyFile!=null)throw new IllegalArgumentException("HEAD 본문 미지원");
         validateTemplate(method, url, headers);
         if (!url.value.matches("[!-~]+") || url.value.indexOf('"') >= 0 || url.value.indexOf('\\') >= 0) throw new IllegalArgumentException("PowerShell 주소 인용 미지원");
-        String command = "curl.exe -q --globoff --proto '=http,https' --request " + method + " --url " + quotePowerShell(url.value);
+        String command = "curl.exe -q --globoff --proto '=http,https' " + verb(method) + " --url " + quotePowerShell(url.value);
         for (Map.Entry<String,String> header : headers.entrySet()) command += " --header " + quotePowerShell(header.getKey() + ": {{" + header.getValue() + "}}");
         if (bodyFile != null) {
             if (!bodyFile.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,100}\\.json")) throw new IllegalArgumentException("합성 요청 파일명 오류");
@@ -180,6 +183,7 @@ public final class RequestSample {
      * @return 실행하지 않은 PowerShell 명령 문자열
      */
     public static String curlPowerShell(String method, Url url, String bodyFile) {
+        if("HEAD".equals(method)&&bodyFile!=null)throw new IllegalArgumentException("HEAD 본문 미지원");
         if (!METHODS.contains(method) || !url.unresolved.isEmpty()) {
             throw new IllegalArgumentException("요청 준비 미완료");
         }
@@ -187,7 +191,7 @@ public final class RequestSample {
         if (!url.value.matches("[!-~]+") || url.value.indexOf('"') >= 0 || url.value.indexOf('\\') >= 0) {
             throw new IllegalArgumentException("PowerShell 주소 인용 미지원");
         }
-        String command = "curl.exe -q --globoff --proto '=http,https' --request " + method
+        String command = "curl.exe -q --globoff --proto '=http,https' " + verb(method)
                 + " --url " + quotePowerShell(url.value);
         if (bodyFile != null) {
             // 파일 경로를 임의 소스 문자열로 구성하지 않는다. 생성된 안전한 파일명만 허용한다.
@@ -202,19 +206,45 @@ public final class RequestSample {
 
     /** Form 및 Multipart를 동일한 URL·Header 검증 경로로 출력한다. JSON 기존 명령은 그대로 유지한다. */
     public static String curlPayload(String method,Url url,RequestPayload payload,Map<String,String> headers,String id,boolean powershell){
+        return curlPayload(method,url,payload,headers,Collections.emptyMap(),id,powershell);
+    }
+    public static String curlPayload(String method,Url url,RequestPayload payload,Map<String,String> headers,Map<String,String> fixedHeaders,String id,boolean powershell){
+        if("HEAD".equals(method)&&payload!=null)throw new IllegalArgumentException("HEAD 본문 미지원");
         boolean template=!url.unresolved.isEmpty()||!headers.isEmpty();
+        validateFixedHeaders(headers,fixedHeaders);
         if(payload==null||RequestPayload.JSON.equals(payload.mediaType)){
             String body=payload==null?null:payload.json, file=payload==null?null:payload.fileName(id,0);
-            return powershell?(template?curlPowerShellTemplate(method,url,file,headers):curlPowerShell(method,url,file)):(template?curlTemplate(method,url,body,headers):curl(method,url,body));
+            String command=powershell?(template?curlPowerShellTemplate(method,url,file,headers):curlPowerShell(method,url,file)):(template?curlTemplate(method,url,body,headers):curl(method,url,body));
+            return appendFixedHeaders(command,fixedHeaders,powershell?RequestSample::quotePowerShell:RequestSample::quote);
         }
         validateTemplate(method,url,headers);
         if(powershell&&(!url.value.matches("[!-~]+")||url.value.indexOf('"')>=0||url.value.indexOf('\\')>=0))throw new IllegalArgumentException("PowerShell 주소 인용 미지원");
         java.util.function.Function<String,String> q=powershell?RequestSample::quotePowerShell:RequestSample::quote;
-        String command=(powershell?"curl.exe":"curl")+" -q --globoff --proto '=http,https' --request "+method+" --url "+q.apply(url.value);
+        String command=(powershell?"curl.exe":"curl")+" -q --globoff --proto '=http,https' " + verb(method)+" --url "+q.apply(url.value);
         for(Map.Entry<String,String> header:headers.entrySet())command+=" --header "+q.apply(header.getKey()+": {{"+header.getValue()+"}}");
+        command=appendFixedHeaders(command,fixedHeaders,q);
         if(RequestPayload.FORM.equals(payload.mediaType))command+=" --header 'Content-Type: application/x-www-form-urlencoded' --data-binary "+q.apply(powershell?"@"+payload.fileName(id,0):payload.encodedForm());
         else for(int i=0;i<payload.parts.size();i++){RequestPayload.Part p=payload.parts.get(i);if(p.file)command+=" --form "+q.apply(p.name+"=@"+payload.fileName(id,i)+";type=text/plain");else {if(powershell&&(p.value.indexOf('"')>=0||p.value.indexOf('\\')>=0))throw new IllegalArgumentException("PowerShell multipart 인용 미해결");command+=" --form-string "+q.apply(p.name+"="+p.value);}}
         return template?"# 템플릿: {{...}} 값을 설정하고 셸 인용을 확인한 뒤 주석을 해제하세요.\n# "+command:command;
+    }
+
+    private static String appendFixedHeaders(String command,Map<String,String> headers,java.util.function.Function<String,String> quote){
+        StringBuilder output=new StringBuilder(command);
+        for(Map.Entry<String,String> header:headers.entrySet())output.append(" --header ").append(quote.apply(header.getKey()+": "+header.getValue()));
+        return output.toString();
+    }
+
+    /** 고정 매핑값은 안전한 토큰만 허용하며 인증 및 기본 매체 헤더는 제외한다. */
+    static void validateFixedHeaders(Map<String,String> variables,Map<String,String> headers){
+        Set<String> used=new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        used.addAll(variables.keySet());
+        if(used.size()+headers.size()>100)throw new IllegalArgumentException("Header 매핑 제한");
+        for(Map.Entry<String,String> entry:headers.entrySet()){
+            String key=entry.getKey();
+            if(!key.matches("[A-Za-z0-9][A-Za-z0-9_-]{0,79}")||!entry.getValue().matches("[A-Za-z0-9_.-]{1,64}")||!used.add(key)
+                    ||key.equalsIgnoreCase("Authorization")||key.equalsIgnoreCase("Cookie")||key.equalsIgnoreCase("Accept")||key.equalsIgnoreCase("Content-Type"))
+                throw new IllegalArgumentException("Header 매핑값 입력 오류");
+        }
     }
 
     /** PowerShell 문자열의 작은따옴표는 두 번 기록해 변수/명령 치환을 차단한다. */
@@ -224,6 +254,11 @@ public final class RequestSample {
 
     /** POSIX 단일 인용 문자열로 셸 구문 해석을 방지한다. */
     private static String quote(String value) { return "'" + value.replace("'", "'\\''") + "'"; }
+
+    /** HEAD는 응답 Content-Length만큼 본문을 기다리지 않도록 전용 모드를 사용한다. */
+    private static String verb(String method){
+        return "HEAD".equals(method)?"--head":"--request "+method;
+    }
 
     /** URL 값과 생성 준비 상태를 분리하여 보존한다. 실제 호출 성공을 뜻하지 않는다. */
     public static final class Url {
