@@ -1,10 +1,3 @@
-# 비공개 개발 계약 및 인계 자료
-/DESIGN.md
-/DEVELOPMENT-HANDOFF.md
-/HANDOFF.md
-/RECOVERY-SHA256.tsv
-/QA-BOOTSTRAP.md
-/internal/
 # Build / local
 .gradle/
 **/build/
@@ -37,18 +30,6 @@ jaa-report/
 *.p12
 .DS_Store
 Thumbs.db
-/JAA-DEVELOPMENT-HANDOFF.md
 
-# 로컬 설계 견본(사용자 제공) 및 비공개 개발 참조
-/JAA-01-API-Analysis-SAMPLE.xlsx
-/JAA-02-Analysis-Details-SAMPLE.xlsx
-/JAA-SAMPLE-EXPECTED.json
 
-/JAA-API-Analysis-SAMPLE-FINAL.xlsx
-/START-MESSAGE.txt
-/INSTALL-README.txt
-/DEVELOPMENT-ASSESSMENT.md
-/JAA-API-Analysis-SAMPLE-18C-FINAL.xlsx
-/JAA-API-Analysis-SAMPLE*.xlsx
-/.github/modernize/
 
